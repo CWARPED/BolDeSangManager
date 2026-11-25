@@ -55,7 +55,7 @@ else
                 Trésorerie : <b>@_equipe.Tresorerie.ToString("N0") po</b>
             </MudText>
             <MudText Typo="Typo.body2">
-                Relances : <b>@_equipe.NombreRelances</b>@(_plafondRelances is int p ? $" / {p}" : "")
+                Relances : <b>@BolDeSangManager.Services.StaffService.QuantiteRelances(_equipe)</b>@(_plafondRelances is int p ? $" / {p}" : "")
             </MudText>
         </MudStack>
     </MudPaper>
@@ -114,13 +114,13 @@ else
     </MudPaper>
 
     @* ─── Relances ──────────────────────────────────────────────────────── *@
-    @if (_coutRelance > 0 && (_plafondRelances is null || _equipe.NombreRelances < _plafondRelances))
+    @if (_coutRelance > 0 && (_plafondRelances is null || BolDeSangManager.Services.StaffService.QuantiteRelances(_equipe) < _plafondRelances))
     {
         <MudPaper Elevation="2" Class="pa-4 mb-4">
             <MudText Typo="Typo.subtitle1" Class="mb-1"><b>Acheter des relances</b></MudText>
             <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3 d-block">
                 @_coutRelance.ToString("N0") po chacune (double du tarif normal).
-                Actuellement @_equipe.NombreRelances@(_plafondRelances is int pl ? $", max {pl}" : "").
+                Actuellement @BolDeSangManager.Services.StaffService.QuantiteRelances(_equipe)@(_plafondRelances is int pl ? $", max {pl}" : "").
             </MudText>
             <MudNumericField T="int" Label="Relances à acheter" Min="0" Max="@_maxRelancesAchetables"
                              @bind-Value="_nouvellesRelances" Variant="Variant.Outlined"
@@ -159,7 +159,7 @@ else
     readonly Dictionary<int, Choix> _choix = [];
 
     int _maxRelancesAchetables =>
-        _plafondRelances is int p ? Math.Max(0, p - (_equipe?.NombreRelances ?? 0)) : 20;
+        _plafondRelances is int p ? Math.Max(0, p - ((_equipe is null ? 0 : BolDeSangManager.Services.StaffService.QuantiteRelances(_equipe)))) : 20;
 
     protected override async Task OnInitializedAsync()
     {

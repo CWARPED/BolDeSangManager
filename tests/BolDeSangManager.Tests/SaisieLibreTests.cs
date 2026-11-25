@@ -257,7 +257,10 @@ public class SaisieLibreTests : IDisposable
         {
             var t = await DataSeeder.SeedTeamAsync(db, ligueId, coach, ttId);
             t.Tresorerie = 0;
+            // Format actuel : le staff fait foi, la colonne historique est son miroir.
             t.NombreRelances = 8;
+            var rel = await db.LeagueStaffTypes.FirstAsync(s => s.LeagueId == ligueId && s.Nom == StaffService.NomRelances);
+            db.TeamStaffs.Add(new TeamStaff { TeamId = t.Id, LeagueStaffTypeId = rel.Id, Quantite = 8 });
             await db.SaveChangesAsync();
             teamId = t.Id;
         }
@@ -270,6 +273,7 @@ public class SaisieLibreTests : IDisposable
         await using var verif = _factory.CreateContext();
         var e = (await verif.Teams.FindAsync(teamId))!;
         Assert.Equal(9, e.NombreRelances);
+        Assert.Equal(9, (await verif.TeamStaffs.SingleAsync(s => s.TeamId == teamId)).Quantite);
         Assert.Equal(-100_000, e.Tresorerie);
     }
 

@@ -836,28 +836,8 @@ public class MatchService(
         foreach (var (positionId, nom, numero) in nouveauxJoueurs)
             await teamService.RecruterJoueurAsync(teamId, positionId, nom, numero);
 
-        // Acheter relances
-        if (nouvellesRelances > 0)
-        {
-            var equipe = await db.Teams
-                .Include(t => t.TeamType)
-                .FirstAsync(t => t.Id == teamId);
-            var coutRelance = (equipe.TeamType?.CoutRelance ?? 50_000) * 2; // règle ligue : double du prix normal
-            var total = nouvellesRelances * coutRelance;
-            // Saisie libre (#29) : ni contrôle de fonds ni plafond, le débit reste.
-            var libre = await db.Leagues.Where(l => l.Id == equipe.LeagueId).Select(l => l.SaisieLibre).FirstAsync();
-            if (!libre)
-            {
-                if (equipe.Tresorerie < total)
-                    throw new InvalidOperationException("Fonds insuffisants pour acheter les relances.");
-                var maxRelances = 8;
-                if (equipe.NombreRelances + nouvellesRelances > maxRelances)
-                    throw new InvalidOperationException($"Maximum {maxRelances} relances par équipe.");
-            }
-            equipe.Tresorerie -= total;
-            equipe.NombreRelances += nouvellesRelances;
-            await db.SaveChangesAsync();
-        }
+        // Acheter relances : chemin unique, qui écrit le staff (VEA, fiche, PDF).
+        await teamService.AcheterRelancesAsync(teamId, nouvellesRelances);
 
         // Marquer la validation
         if (estDomicile) feuille.ApresMatchDomicileValide = true;

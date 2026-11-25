@@ -567,6 +567,50 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
             "Capitaine retiré (joueur mort ou retraité) pour l'équipe id={TeamId}", teamId);
     }
 
+    /// <summary>
+    /// Achat de relances APRÈS la création (après-match, phase de repos) : un
+    /// seul chemin pour les deux. Écrit la ligne de staff « Relances » de la
+    /// ligue — ce que lisent la VEA, la fiche et le PDF — et tient la colonne
+    /// historique en miroir. Prix : celui de la race ×
+    /// <see cref="StaffService.MultiplicateurPrixRelanceEnCours"/>. Plafond :
+    /// <c>MaxLigue</c> du staff de la ligue (null = aucun). Saisie libre : ni
+    /// contrôle de fonds ni plafond, le débit reste.
+    /// </summary>
+    public async Task AcheterRelancesAsync(int teamId, int nombre)
+    {
+        if (nombre <= 0) return;
+
+        var equipe = await db.Teams.Include(t => t.TeamType).Include(t => t.League)
+            .FirstOrDefaultAsync(t => t.Id == teamId)
+            ?? throw new InvalidOperationException("Équipe introuvable");
+        var type = await db.LeagueStaffTypes
+            .FirstOrDefaultAsync(s => s.LeagueId == equipe.LeagueId && s.Nom == StaffService.NomRelances && s.EstActif)
+            ?? throw new InvalidOperationException("Les relances ne sont pas proposées dans cette ligue.");
+        var ligne = await db.TeamStaffs
+            .FirstOrDefaultAsync(s => s.TeamId == teamId && s.LeagueStaffTypeId == type.Id);
+        var actuelles = ligne?.Quantite ?? 0;
+
+        var total = nombre * StaffService.CoutUnitaire(type, equipe.TeamType) * StaffService.MultiplicateurPrixRelanceEnCours;
+        if (!equipe.League.SaisieLibre)
+        {
+            if (equipe.Tresorerie < total)
+                throw new InvalidOperationException("Fonds insuffisants pour acheter les relances.");
+            if (type.MaxLigue is int plafond && actuelles + nombre > plafond)
+                throw new InvalidOperationException($"Maximum {plafond} relances par équipe dans cette ligue.");
+        }
+
+        equipe.Tresorerie -= total;
+        if (ligne is null)
+            db.TeamStaffs.Add(new TeamStaff { TeamId = teamId, LeagueStaffTypeId = type.Id, Quantite = nombre });
+        else
+            ligne.Quantite = actuelles + nombre;
+        equipe.NombreRelances = actuelles + nombre;   // colonne historique en miroir
+        await db.SaveChangesAsync();
+
+        logger.LogInformation("Relances : équipe id={TeamId} +{Nombre} → {Total} ({Cout} po)",
+            teamId, nombre, actuelles + nombre, total);
+    }
+
     public async Task<TeamPlayer> RecruterJoueurAsync(int teamId, int positionId, string nom, int numero) =>
         await RecruterAsync(teamId, positionId, nom, numero, gratuit: false);
 

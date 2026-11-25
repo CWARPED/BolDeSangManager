@@ -902,23 +902,8 @@ public class LeagueService(
         foreach (var (positionId, nom, numero) in nouveauxJoueurs)
             await teamService.RecruterJoueurAsync(teamId, positionId, nom, numero);
 
-        if (nouvellesRelances > 0)
-        {
-            var equipe = await db.Teams.Include(t => t.TeamType).FirstAsync(t => t.Id == teamId);
-            var coutRelance = (equipe.TeamType?.CoutRelance ?? 50_000) * 2;
-            var total = nouvellesRelances * coutRelance;
-            // Saisie libre (#29) : ni contrôle de fonds ni plafond, le débit reste.
-            if (!ligue.SaisieLibre)
-            {
-                if (equipe.Tresorerie < total)
-                    throw new InvalidOperationException("Fonds insuffisants pour acheter les relances.");
-                const int maxRelances = 8;
-                if (equipe.NombreRelances + nouvellesRelances > maxRelances)
-                    throw new InvalidOperationException($"Maximum {maxRelances} relances par équipe.");
-            }
-            equipe.Tresorerie -= total;
-            equipe.NombreRelances += nouvellesRelances;
-        }
+        // Chemin unique, qui écrit le staff (VEA, fiche, PDF).
+        await teamService.AcheterRelancesAsync(teamId, nouvellesRelances);
 
         db.PhaseDeReposValidations.Add(new PhaseDeReposValidation
         {

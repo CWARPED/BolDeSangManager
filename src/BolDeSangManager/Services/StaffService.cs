@@ -217,6 +217,20 @@ public class StaffService(ApplicationDbContext db, ILogger<StaffService> logger)
     }
 
     /// <summary>
+    /// Relances détenues par l'équipe, lues dans le staff (source de vérité) —
+    /// pas dans la colonne historique <c>Team.NombreRelances</c>. Exige que
+    /// <c>Staff.LeagueStaffType</c> soit chargé.
+    /// </summary>
+    public static int QuantiteRelances(Team equipe) =>
+        equipe.Staff.Where(s => s.LeagueStaffType?.Nom == NomRelances).Sum(s => s.Quantite);
+
+    /// <summary>
+    /// Une relance achetée APRÈS la création coûte le double du prix de la race
+    /// (règle appliquée depuis l'origine à l'après-match et à la phase de repos).
+    /// </summary>
+    public const int MultiplicateurPrixRelanceEnCours = 2;
+
+    /// <summary>
     /// Applique un plafond DUR à une quantité : utilisé aussi bien pour un achat
     /// que pour un gain issu d'un résultat de match (variation de fans).
     /// Le plancher à 1 des fans dévoués est conservé via <paramref name="minimum"/>.

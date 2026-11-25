@@ -162,7 +162,7 @@ else
                     <MudText Typo="Typo.body2">
                         VEA : <b>@TeamService.CalculerVEA(_equipeDetail).ToString("N0") po</b>
                     </MudText>
-                    <MudText Typo="Typo.body2">Relances : <b>@_equipeDetail.NombreRelances</b></MudText>
+                    <MudText Typo="Typo.body2">Relances : <b>@BolDeSangManager.Services.StaffService.QuantiteRelances(_equipeDetail)</b></MudText>
                     <MudText Typo="Typo.body2">Fans dévoués : <b>@_equipeDetail.FansDevoues</b></MudText>
                     @if (_equipeDetail.Apothicaire)
                     {
