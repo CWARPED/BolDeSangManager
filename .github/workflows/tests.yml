@@ -1,0 +1,31 @@
+name: Tests
+
+# Lance toute la suite de tests :
+#   - à chaque push et pull request (retour rapide avant publication) ;
+#   - appelé par release.yml AVANT la construction de l'image : un test rouge
+#     = aucune image publiée.
+#
+# La suite passe aussi en environnement anglais / UTC (vérifié en local avec
+# LANG=C.UTF-8 TZ=UTC) : rien à forcer ici.
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Installer .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Tests
+        run: dotnet test tests/BolDeSangManager.Tests/BolDeSangManager.Tests.csproj -c Release
