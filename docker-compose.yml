@@ -19,7 +19,7 @@ services:
       # Base de données SQLite (fichier dans le volume /data)
       ConnectionStrings__DefaultConnection: "Data Source=/data/boldesang.db;Cache=Shared"
 
-      # Premier compte Commissaire créé au démarrage (ignoré si le compte existe déjà)
+      # Premier compte Commissaire créé au démarrage (ignoré dès qu'un compte Admin existe ; mot de passe OBLIGATOIRE, aucun défaut)
       BolDeSang__AdminEmail: "commissaire@monasso.fr"
       BolDeSang__AdminPassword: "MonMotDePasse123!"   # min 8 chars, au moins 1 chiffre
       BolDeSang__AdminPseudo: "Grand Commissaire"

@@ -48,7 +48,7 @@ public static class DbSeeder
         await NettoyerLiguesAnglaisesAsync(db, logger);
         await SeedCoupsDePouceEtStarPlayersAsync(db, logger);
 
-        await SeedAdminUserAsync(userManager, config);
+        await SeedAdminUserAsync(userManager, config, logger);
     }
 
     /// <summary>
@@ -363,13 +363,39 @@ public static class DbSeeder
         }
     }
 
-    private static async Task SeedAdminUserAsync(UserManager<ApplicationUser> userManager, IConfiguration config)
+    /// <summary>
+    /// Compte Admin initial, créé UNIQUEMENT quand l'instance n'a aucun Admin.
+    ///
+    /// ⚠️ Aucun mot de passe par défaut : le dépôt et l'image Docker sont
+    /// publics, une valeur codée en dur est connue de tous. L'ancien code
+    /// recréait un Admin à ce mot de passe à chaque démarrage où l'e-mail
+    /// configuré n'existait plus (admin ayant changé d'adresse, compte
+    /// supprimé). Désormais : un Admin existe → rien ; pas de mot de passe
+    /// configuré (<c>BolDeSang__AdminPassword</c>) → rien, avec un avertissement ;
+    /// e-mail déjà pris par un compte ordinaire → jamais promu.
+    /// En dev : <c>dotnet user-secrets set BolDeSang:AdminPassword …</c>.
+    /// </summary>
+    public static async Task SeedAdminUserAsync(UserManager<ApplicationUser> userManager, IConfiguration config, ILogger logger)
     {
+        if ((await userManager.GetUsersInRoleAsync("Admin")).Count > 0) return;
+
         var adminEmail = config["BolDeSang:AdminEmail"] ?? "commissaire@boldesang.fr";
-        var adminPassword = config["BolDeSang:AdminPassword"] ?? "Commissaire123!";
+        var adminPassword = config["BolDeSang:AdminPassword"];
         var adminPseudo = config["BolDeSang:AdminPseudo"] ?? "Grand Commissaire";
 
-        if (await userManager.FindByEmailAsync(adminEmail) is not null) return;
+        if (string.IsNullOrWhiteSpace(adminPassword))
+        {
+            logger.LogWarning("Aucun compte Admin et BolDeSang:AdminPassword non défini : aucun compte Admin créé. " +
+                              "Définissez BolDeSang__AdminEmail et BolDeSang__AdminPassword puis redémarrez.");
+            return;
+        }
+
+        if (await userManager.FindByEmailAsync(adminEmail) is not null)
+        {
+            logger.LogWarning("Aucun compte Admin, mais l'adresse configurée appartient à un compte existant : " +
+                              "il n'est pas promu automatiquement. Attribuez le rôle Admin à la main.");
+            return;
+        }
 
         var admin = new ApplicationUser
         {
@@ -380,7 +406,13 @@ public static class DbSeeder
         };
         var result = await userManager.CreateAsync(admin, adminPassword);
         if (result.Succeeded)
+        {
             await userManager.AddToRoleAsync(admin, "Admin");
+            logger.LogInformation("Compte Admin initial créé.");
+        }
+        else
+            logger.LogError("Compte Admin initial non créé : {Erreurs}",
+                string.Join(" ; ", result.Errors.Select(e => e.Description)));
     }
 
     private static async Task SeedGamesAndVersionsAsync(ApplicationDbContext db)

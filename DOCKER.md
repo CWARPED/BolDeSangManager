@@ -42,7 +42,7 @@ La base de données est persistée dans le volume Docker nommé `boldesang-data`
 | `ConnectionStrings__DefaultConnection` | SQLite `/data/boldesang.db` | Chemin de la base SQLite |
 | `DataProtection__KeysPath` | `/data/DataProtection-Keys` | Dossier des clés de chiffrement des cookies de session (voir avertissement ci-dessous) |
 | `BolDeSang__AdminEmail` | `commissaire@boldesang.fr` | Email du premier Commissaire |
-| `BolDeSang__AdminPassword` | `Commissaire123!` | Mot de passe (≥ 8 chars, ≥ 1 chiffre) |
+| `BolDeSang__AdminPassword` | *(aucun — obligatoire au premier démarrage)* | Mot de passe du premier Admin (≥ 8 chars, ≥ 1 chiffre). Sans lui, aucun Admin n'est créé. Ignoré dès qu'un Admin existe. |
 | `BolDeSang__AdminPseudo` | `Grand Commissaire` | Pseudo affiché |
 | `BolDeSang__UrlExterne` | *(vide)* | URL publique pour les QR codes dans les PDFs |
 | `ASPNETCORE_URLS` | `http://+:8080` | Port d'écoute |

@@ -68,17 +68,11 @@ dotnet run
 
 L'application est accessible sur **http://localhost:5129**.
 
-> Le `DbSeeder` peuple automatiquement la base au premier démarrage : jeux, races Blood Bowl, collèges Dungeon Bowl, compétences, mots-clés canoniques, staff standard, et un compte Admin par défaut. Les migrations EF sont appliquées automatiquement.
+> Le `DbSeeder` peuple automatiquement la base au premier démarrage : jeux, races Blood Bowl, collèges Dungeon Bowl, compétences, mots-clés canoniques, staff standard, et le compte Admin initial (voir ci-dessous). Les migrations EF sont appliquées automatiquement.
 
-### Compte par défaut
+### Compte Admin initial
 
-| Champ | Valeur |
-|---|---|
-| Email | `commissaire@boldesang.fr` |
-| Mot de passe | `Commissaire123!` |
-| Rôle | `Admin` |
-
-> 🔐 **À changer dès la première connexion en production.**
+Aucun mot de passe par défaut : au premier démarrage, s'il n'existe **aucun** compte Admin, l'application en crée un avec `BolDeSang__AdminEmail` (défaut `commissaire@boldesang.fr`) et `BolDeSang__AdminPassword`, **à fournir obligatoirement** (variable d'environnement, ou `dotnet user-secrets set BolDeSang:AdminPassword …` en développement). Sans mot de passe configuré, aucun Admin n'est créé et un avertissement est journalisé. Dès qu'un Admin existe, ces variables ne servent plus.
 
 ### Réinitialiser la base (dev)
 

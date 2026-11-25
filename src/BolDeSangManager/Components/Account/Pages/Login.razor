@@ -131,7 +131,7 @@
 
     public async Task LoginUser()
     {
-        var result = await SignInManager.PasswordSignInAsync(Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: false);
+        var result = await SignInManager.PasswordSignInAsync(Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: true);
         if (result.Succeeded)
         {
             Logger.LogInformation("User logged in.");
@@ -139,8 +139,11 @@
         }
         else if (result.IsLockedOut)
         {
-            Logger.LogWarning("User account locked out.");
-            RedirectManager.RedirectTo("Account/Lockout");
+            // Verrouillage après ConfigurationIdentite.EchecsAvantVerrouillage
+            // échecs : message sur place plutôt que la page Lockout du
+            // squelette (en anglais, sans délai indiqué).
+            Logger.LogWarning("Connexion refusée : compte verrouillé après trop d'échecs.");
+            errorMessage = $"Trop de tentatives. Réessayez dans {ConfigurationIdentite.DureeVerrouillage.TotalMinutes:0} minutes.";
         }
         else
         {

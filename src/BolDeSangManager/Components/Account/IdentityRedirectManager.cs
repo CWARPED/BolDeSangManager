@@ -18,13 +18,8 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
     [DoesNotReturn]
     public void RedirectTo(string? uri)
     {
-        uri ??= "";
-
-        // Prevent open redirects.
-        if (!Uri.IsWellFormedUriString(uri, UriKind.Relative))
-        {
-            uri = navigationManager.ToBaseRelativePath(uri);
-        }
+        // Jamais hors du site : voir RedirectionLocale.
+        uri = RedirectionLocale.Chemin(uri, navigationManager.BaseUri);
 
         // During static rendering, NavigateTo throws a NavigationException which is handled by the framework as a redirect.
         // So as long as this is called from a statically rendered Identity component, the InvalidOperationException is never thrown.
@@ -55,4 +50,38 @@ internal sealed class IdentityRedirectManager(NavigationManager navigationManage
     [DoesNotReturn]
     public void RedirectToCurrentPageWithStatus(string message, HttpContext context)
         => RedirectToWithStatus(CurrentPath, message, context);
+}
+
+/// <summary>
+/// Garde contre la redirection ouverte (ReturnUrl après connexion). Le code
+/// d'origine du squelette Identity acceptait <c>//evil.com</c> : c'est une URL
+/// relative « bien formée », que le navigateur résout pourtant vers un autre
+/// site. Un lien piégé ouvrait la vraie page de connexion puis envoyait la
+/// victime, une fois connectée, sur une copie du site.
+/// </summary>
+public static class RedirectionLocale
+{
+    /// <summary>
+    /// Chemin interne au site pour <paramref name="uri"/> ; tout ce qui sort du
+    /// site (autre hôte, schéma, chemin « réseau » //, antislash, caractère de
+    /// contrôle que le navigateur ignorerait) ramène à l'accueil.
+    /// </summary>
+    public static string Chemin(string? uri, string baseUri)
+    {
+        uri ??= "";
+        if (uri.Length == 0) return "";
+        if (uri.Any(char.IsControl)) return "/";
+        if (uri.StartsWith("//") || uri.StartsWith("/\\") || uri.StartsWith("\\")) return "/";
+
+        // « x:… » avant tout / ? # = un schéma (javascript:, data:…), pas un chemin.
+        var debut = uri.IndexOfAny(['/', '?', '#']);
+        var aUnSchema = uri[..(debut < 0 ? uri.Length : debut)].Contains(':');
+        if (Uri.IsWellFormedUriString(uri, UriKind.Relative) && !aUnSchema)
+            return uri;
+
+        // Absolue : acceptée seulement sur NOTRE adresse, ramenée en relatif.
+        return uri.StartsWith(baseUri, StringComparison.OrdinalIgnoreCase) && baseUri.EndsWith('/')
+            ? uri[baseUri.Length..]
+            : "/";
+    }
 }

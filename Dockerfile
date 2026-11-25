@@ -47,7 +47,6 @@ ENV APP_VERSION=$APP_VERSION \
     ConnectionStrings__DefaultConnection="Data Source=/data/boldesang.db;Cache=Shared" \
     DataProtection__KeysPath=/data/DataProtection-Keys \
     BolDeSang__AdminEmail=commissaire@boldesang.fr \
-    BolDeSang__AdminPassword=Commissaire123! \
     BolDeSang__AdminPseudo="Grand Commissaire"
 
 EXPOSE 8080

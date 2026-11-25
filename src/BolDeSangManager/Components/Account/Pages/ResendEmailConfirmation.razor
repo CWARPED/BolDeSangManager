@@ -11,6 +11,7 @@
 @inject IEmailSender<ApplicationUser> EmailSender
 @inject NavigationManager NavigationManager
 @inject IdentityRedirectManager RedirectManager
+@inject BolDeSangManager.Services.EmailResendCooldownService CooldownSvc
 
 <PageTitle>Resend email confirmation</PageTitle>
 
@@ -43,7 +44,9 @@
     {
         var user = await UserManager.FindByEmailAsync(Input.Email!);
         // Compte anonymisé = traité comme inexistant, sans le révéler.
-        if (user is null || user.EstSupprime)
+        // Même délai que sur la page d'inscription, même message dans tous les
+        // cas pour ne rien révéler.
+        if (user is null || user.EstSupprime || !CooldownSvc.PeutEnvoyer(Input.Email!))
         {
             message = "Verification email sent. Please check your email.";
             return;
@@ -55,6 +58,7 @@
         var callbackUrl = NavigationManager.GetUriWithQueryParameters(
             NavigationManager.ToAbsoluteUri("Account/ConfirmEmail").AbsoluteUri,
             new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code });
+        CooldownSvc.Enregistrer(Input.Email!);
         await EmailSender.SendConfirmationLinkAsync(user, Input.Email, HtmlEncoder.Default.Encode(callbackUrl));
 
         message = "Verification email sent. Please check your email.";
