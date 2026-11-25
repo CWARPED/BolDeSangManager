@@ -259,7 +259,8 @@ public class DataEditService(ApplicationDbContext db, ILogger<DataEditService> l
             {
                 TeamTypeId = destType.Id,
                 SpecialRuleId = destRegle.Id,
-                OptionsChoix = lien.OptionsChoix
+                OptionsChoix = lien.OptionsChoix,
+                LimiteParApresMatch = lien.LimiteParApresMatch
             });
         }
         await db.SaveChangesAsync();

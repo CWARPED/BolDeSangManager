@@ -60,7 +60,7 @@ public static class DbSeeder
     /// que s'il est vide lui aussi. Un commissaire qui aurait déjà saisi un
     /// autre mot-clé garde sa valeur.
     /// </summary>
-    private static async Task ActiverComportementsAutomatiquesAsync(
+    public static async Task ActiverComportementsAutomatiquesAsync(
         ApplicationDbContext db, ILogger logger)
     {
         // Nom de la règle → (code à poser, mot-clé par défaut).
@@ -71,27 +71,11 @@ public static class DbSeeder
             ["Capitaine"] = (SpecialRuleCodes.CompetenceAuCapitaine, "Pro")
         };
 
-        // ── Plafond de recrues offertes ─────────────────────────────────────
-        // Traité À PART, avant le filtre sur r.Code : une migration AddColumn
-        // pose 0 sur les lignes EXISTANTES, or 0 signifie « sans limite » —
-        // exactement le trou qu'on corrige. Les règles DÉJÀ branchées sont
-        // précisément celles concernées, et le filtre ci-dessous les exclut.
-        var liensSansPlafond = await db.TeamTypeSpecialRules
-            .Include(l => l.SpecialRule)
-            .Where(l => l.SpecialRule.Code == SpecialRuleCodes.RecrutementGratuitParMotCle
-                     && l.LimiteParApresMatch == 0)
-            .ToListAsync();
-
-        foreach (var lien in liensSansPlafond)
-            lien.LimiteParApresMatch = 1;   // valeur du livre de règles
-
-        if (liensSansPlafond.Count > 0)
-        {
-            await db.SaveChangesAsync();
-            logger.LogInformation(
-                "Plafond de recrues offertes initialisé à 1 sur {Nb} rattachement(s)",
-                liensSansPlafond.Count);
-        }
+        // Le plafond de recrues offertes (LimiteParApresMatch) était remis à 1
+        // ICI à chaque démarrage dès qu'il valait 0 — or « 0 = sans limite »
+        // est un choix proposé en admin, annulé à chaque redémarrage. Ce
+        // rattrapage ponctuel (lignes posées à 0 par l'AddColumn d'origine) est
+        // désormais la migration PlafondRecruesOffertesUneSeuleFois.
 
         var regles = await db.SpecialRules
             .Where(r => r.Code == "" && aBrancher.Keys.Contains(r.Nom))
@@ -107,6 +91,12 @@ public static class DbSeeder
 
             foreach (var lien in regle.TeamTypes.Where(l => string.IsNullOrWhiteSpace(l.OptionsChoix)))
                 lien.OptionsChoix = motCle;
+
+            // Branchement (fait UNE fois : la règle n'avait pas de Code) : un
+            // lien posé avant la colonne vaut 0, valeur du livre = 1.
+            if (code == SpecialRuleCodes.RecrutementGratuitParMotCle)
+                foreach (var lien in regle.TeamTypes.Where(l => l.LimiteParApresMatch == 0))
+                    lien.LimiteParApresMatch = 1;
 
             logger.LogInformation(
                 "Règle « {Nom} » (id={Id}) branchée sur le comportement {Code}, mot-clé « {MotCle} »",
@@ -198,7 +188,12 @@ public static class DbSeeder
             if (renommees > 0) await db.SaveChangesAsync();
 
             // ── 2. Ligues manquantes ────────────────────────────────────────
-            foreach (var nom in InducementSeedData.LiguesAAjouter)
+            // Catalogue INITIAL seulement (même règle que les coups de pouce et
+            // les stars ci-dessous) : une ligue supprimée ou renommée en admin
+            // revenait sinon à chaque démarrage.
+            var catalogueVide = !await db.Inducements.AnyAsync(i => i.RulesVersionId == versionId)
+                             && !await db.StarPlayers.AnyAsync(s => s.RulesVersionId == versionId);
+            foreach (var nom in catalogueVide ? InducementSeedData.LiguesAAjouter : [])
             {
                 if (ligues.Any(l => string.Equals(l.Nom, nom, StringComparison.OrdinalIgnoreCase))) continue;
 
