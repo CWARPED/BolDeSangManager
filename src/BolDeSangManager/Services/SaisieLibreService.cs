@@ -53,6 +53,9 @@ public record ProgressionLibre(
     IReadOnlyList<AffectedStat> Caracteristiques,
     IReadOnlyList<BlessureLibre> Blessures);
 
+/// <summary>Équipe créée par un import, et ce qui n'a pas pu être repris (à afficher).</summary>
+public record ImportEquipeResultat(int TeamId, IReadOnlyList<string> NonRepris);
+
 public class SaisieLibreService(
     ApplicationDbContext db,
     IAuthorizationService auth,
@@ -389,6 +392,170 @@ public class SaisieLibreService(
             teamId, userId, changements.Count);
         return CoupsDePouceEquipe.AuDelaDuMaximum(voulues);
     }
+
+    // ── Import d'une équipe d'une autre ligue ───────────────────────────────
+
+    /// <summary>
+    /// Équipes que <paramref name="userId"/> peut importer dans la ligue : les
+    /// SIENNES, d'une autre ligue de la même version de règles, pas encore
+    /// importées ici. Vide si la ligue n'accepte pas l'import.
+    /// </summary>
+    public async Task<List<Team>> GetEquipesImportablesAsync(int ligueId, string userId)
+    {
+        var ligue = await db.Leagues.AsNoTracking().FirstOrDefaultAsync(l => l.Id == ligueId);
+        if (ligue is null || !ligue.SaisieLibre || !DisplayHelpers.InscriptionOuverte(ligue.Statut, ligue.Format))
+            return [];
+
+        var dejaImportees = await db.Teams
+            .Where(t => t.LeagueId == ligueId && t.ImporteeDeTeamId != null)
+            .Select(t => t.ImporteeDeTeamId!.Value).ToListAsync();
+
+        return await db.Teams.AsNoTracking()
+            .Include(t => t.League)
+            .Include(t => t.TeamType)
+            .Where(t => t.CoachId == userId
+                        && t.LeagueId != ligueId
+                        && t.League.RulesVersionId == ligue.RulesVersionId
+                        && !dejaImportees.Contains(t.Id))
+            .OrderByDescending(t => t.CreeLe)
+            .ToListAsync();
+    }
+
+    /// <summary>
+    /// Copie une équipe du coach, venue d'une autre ligue de la même version de
+    /// règles, dans une ligue en saisie libre aux inscriptions ouvertes.
+    ///
+    /// COPIE et non déplacement : l'originale et ses matchs restent dans leur
+    /// ligue. Sont repris l'équipe (nom, race, trésorerie, divinité), les joueurs
+    /// vivants non retraités avec tout leur acquis, le staff (apparié par
+    /// définition d'origine puis par nom) et les coups de pouce. Le classement
+    /// repart de zéro. Aucun lien vers les anciens matchs n'est recopié :
+    /// corriger une feuille de l'ancienne ligue ne doit pas toucher la copie.
+    /// </summary>
+    public async Task<ImportEquipeResultat> ImporterEquipeAsync(int ligueId, int sourceTeamId, string userId)
+    {
+        var ligue = await db.Leagues.FirstOrDefaultAsync(l => l.Id == ligueId)
+            ?? throw new InvalidOperationException("Ligue introuvable.");
+        if (!ligue.SaisieLibre)
+            throw new InvalidOperationException("L'import d'équipe est réservé aux ligues en saisie libre.");
+        if (!DisplayHelpers.InscriptionOuverte(ligue.Statut, ligue.Format))
+            throw new InvalidOperationException("Les inscriptions de cette ligue sont fermées.");
+
+        var source = await db.Teams.AsNoTracking()
+            .Include(t => t.League)
+            .Include(t => t.Joueurs.Where(j => !j.EstMort && !j.EstRetraite)).ThenInclude(j => j.Competences)
+            .Include(t => t.Joueurs.Where(j => !j.EstMort && !j.EstRetraite)).ThenInclude(j => j.Improvements)
+            .Include(t => t.Joueurs.Where(j => !j.EstMort && !j.EstRetraite)).ThenInclude(j => j.Blessures)
+            .Include(t => t.Staff).ThenInclude(s => s.LeagueStaffType)
+            .Include(t => t.CoupsDePouce)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(t => t.Id == sourceTeamId)
+            ?? throw new InvalidOperationException("Équipe introuvable.");
+        if (source.CoachId != userId)
+            throw new InvalidOperationException("Vous ne pouvez importer que vos propres équipes.");
+        if (source.LeagueId == ligueId)
+            throw new InvalidOperationException("Cette équipe est déjà dans cette ligue.");
+        if (source.League.RulesVersionId != ligue.RulesVersionId)
+            throw new InvalidOperationException(
+                "Cette équipe a été créée avec une autre version de règles que celle de la ligue.");
+        if (await db.Teams.AnyAsync(t => t.LeagueId == ligueId && t.ImporteeDeTeamId == sourceTeamId))
+            throw new InvalidOperationException("Cette équipe a déjà été importée dans cette ligue.");
+
+        var nonRepris = new List<string>();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        try
+        {
+            var copie = new Team
+            {
+                Nom = source.Nom,
+                CoachId = userId,
+                LeagueId = ligueId,
+                TeamTypeId = source.TeamTypeId,
+                Tresorerie = SaisieLibreRegles.ValiderTresorerie(source.Tresorerie),
+                DiviniteChoisie = source.DiviniteChoisie,
+                ImporteeDeTeamId = source.Id,
+                CreeLe = DateTime.UtcNow
+            };
+            db.Teams.Add(copie);
+            await db.SaveChangesAsync();
+
+            foreach (var j in source.Joueurs)
+                db.TeamPlayers.Add(CopierJoueur(j, copie.Id));
+
+            // Staff : le prix et les bornes sont ceux de la ligue cible ; on n'y
+            // reporte que les quantités, par définition d'origine sinon par nom.
+            var staffCible = await db.LeagueStaffTypes.Where(s => s.LeagueId == ligueId && s.EstActif).ToListAsync();
+            var quantites = new Dictionary<int, int>();
+            foreach (var s in source.Staff.Where(s => s.Quantite > 0))
+            {
+                var src = s.LeagueStaffType;
+                var cible = staffCible.FirstOrDefault(c => src.StaffTypeId is not null && c.StaffTypeId == src.StaffTypeId)
+                    ?? staffCible.FirstOrDefault(c => string.Equals(c.Nom.Trim(), src.Nom.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (cible is null)
+                    nonRepris.Add($"{src.Nom} × {s.Quantite} (absent de cette ligue)");
+                else
+                    quantites[cible.Id] = quantites.GetValueOrDefault(cible.Id) + s.Quantite;
+            }
+            await teamService.AppliquerStaffAsync(copie, quantites, aLaCreation: true, libre: true);
+
+            // Coups de pouce : même version, donc mêmes lignes de catalogue.
+            foreach (var c in source.CoupsDePouce)
+                db.TeamInducements.Add(new TeamInducement
+                {
+                    TeamId = copie.Id, InducementId = c.InducementId, Quantite = c.Quantite,
+                    PrixSaisi = c.PrixSaisi, StarPlayerId = c.StarPlayerId
+                });
+
+            Tracer(copie.Id, userId, "Équipe",
+                [("Import", $"{source.Nom} — {source.League.Nom}", $"{source.Joueurs.Count} joueur(s)")]);
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+
+            logger.LogInformation(
+                "Saisie libre : équipe id={SourceId} importée dans la ligue {LigueId} (nouvelle id={TeamId}, {Nb} joueurs) par {UserId}",
+                source.Id, ligueId, copie.Id, source.Joueurs.Count, userId);
+            return new ImportEquipeResultat(copie.Id, nonRepris);
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            db.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    /// <summary>Copie d'un joueur et de son acquis, sans aucun lien vers ses anciens matchs.</summary>
+    static TeamPlayer CopierJoueur(TeamPlayer j, int teamId) => new()
+    {
+        TeamId = teamId,
+        PlayerPositionId = j.PlayerPositionId,
+        Nom = j.Nom,
+        Numero = j.Numero,
+        PointsStarPlayer = j.PointsStarPlayer,
+        ModMouvement = j.ModMouvement,
+        ModForce = j.ModForce,
+        ModAgilite = j.ModAgilite,
+        ModCapacitePasse = j.ModCapacitePasse,
+        ModArmure = j.ModArmure,
+        ManqueSuivantMatch = j.ManqueSuivantMatch,
+        Haines = j.Haines,
+        EstCapitaine = j.EstCapitaine,
+        RecruteLe = j.RecruteLe,
+        Competences = j.Competences.Select(c => new TeamPlayerSkill
+        {
+            SkillId = c.SkillId, EstCompetenceDepart = c.EstCompetenceDepart, EnAttenteValidation = c.EnAttenteValidation
+        }).ToList(),
+        Improvements = j.Improvements.Select(i => new PlayerImprovement
+        {
+            Palier = i.Palier, Type = i.Type, PspDepensee = i.PspDepensee, SkillId = i.SkillId,
+            StatAmelioree = i.StatAmelioree, ValeurHausse = i.ValeurHausse, AppliqueLe = i.AppliqueLe,
+            EnAttenteValidation = i.EnAttenteValidation
+        }).ToList(),
+        Blessures = j.Blessures.Select(b => new PlayerInjury
+        {
+            Type = b.Type, StatAffectee = b.StatAffectee, Description = b.Description, Date = b.Date
+        }).ToList()
+    };
 
     /// <summary>Historique de l'équipe, du plus récent au plus ancien.</summary>
     public async Task<List<ModificationLibre>> GetHistoriqueAsync(int teamId) =>

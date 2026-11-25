@@ -33,6 +33,31 @@ else
 
     @if (_selectedType is null)
     {
+        @if (_importables.Any())
+        {
+            @* Saisie libre : reprendre une de ses équipes d'une autre ligue
+               (même version de règles) plutôt que la ressaisir. *@
+            <MudPaper Elevation="0" Class="pa-3 mb-4" Style="border:1px solid rgba(229,57,53,0.35); border-radius:4px">
+                <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Importer une de mes équipes</b></MudText>
+                <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap">
+                    <div style="flex:0 1 420px; min-width:240px">
+                        <MudSelect T="int?" @bind-Value="_importId" Label="Équipe" Placeholder="Choisir une équipe"
+                                   Variant="Variant.Outlined" Dense="true">
+                            @foreach (var t in _importables)
+                            {
+                                <MudSelectItem T="int?" Value="@t.Id">@t.Nom — @t.TeamType?.Nom (@t.League?.Nom)</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </div>
+                    <MudButton Variant="Variant.Filled" Color="Color.Error" Disabled="@(_importId is null || _saving)"
+                               OnClick="Importer">Importer</MudButton>
+                </div>
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mt-2">
+                    Copie l'équipe avec ses joueurs, leur progression, son staff et sa trésorerie. L'original reste dans sa ligue.
+                </MudText>
+            </MudPaper>
+        }
+
         <MudText Typo="Typo.subtitle1" Class="mb-3"><b>Choisissez votre race / collège</b></MudText>
         @if (!_teamTypes.Any())
         {
@@ -421,7 +446,10 @@ else
             // libre, seulement en phase Inscription (rien n'est encore joué).
             var refonte = equipe?.League is { } l && _estCoachEquipe
                 && DisplayHelpers.InscriptionOuverte(l.Statut, l.Format)
-                && (!l.SaisieLibre || l.Statut == LeagueStatus.Inscription);
+                && (!l.SaisieLibre || l.Statut == LeagueStatus.Inscription)
+                // Équipe importée : la refonte recréerait le roster et
+                // effacerait l'acquis, elle se modifie en mode tournoi.
+                && equipe.ImporteeDeTeamId is null;
             // Sinon, en saisie libre : mode tournoi, coach ou commissaire.
             _modeTournoi = !refonte && equipe?.League is { SaisieLibre: true }
                 && (_estCoachEquipe || await Auth.PeutGererLigueAsync(_userId, equipe.LeagueId));
@@ -482,7 +510,10 @@ else
                 foreach (var st in _staffLigue)
                     _staffQuantites[st.Id] = st.MinCreation;
                 if (_ligue.SaisieLibre)
+                {
                     _coupsDePouceCatalogue = await TeamService.GetCoupsDePouceCatalogueAsync(_ligue.RulesVersionId);
+                    _importables = await SaisieLibre.GetEquipesImportablesAsync(_ligue.Id, _userId);
+                }
             }
         }
 
@@ -554,6 +585,31 @@ else
             if (count >= limite.Max) return true;
         }
         return false;
+    }
+
+    List<Team> _importables = [];
+    int? _importId;
+
+    async Task Importer()
+    {
+        if (_ligue is null || _importId is not int sourceId) return;
+        _saving = true;
+        try
+        {
+            var r = await SaisieLibre.ImporterEquipeAsync(_ligue.Id, sourceId, _userId);
+            Snackbar.Add("Équipe importée.", Severity.Success);
+            foreach (var n in r.NonRepris)
+                Snackbar.Add($"Non repris : {n}", Severity.Warning);
+            Nav.NavigateTo($"/equipes/{r.TeamId}");
+        }
+        catch (InvalidOperationException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
     }
 
     async Task Soumettre()

@@ -418,6 +418,11 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
             throw new InvalidOperationException("Vous n'êtes pas le coach de cette équipe.");
         if (equipe.League is null || !await RosterEncoreEditableAsync(equipe))
             throw new InvalidOperationException("Modification possible uniquement en phase Inscription.");
+        // Refonte = suppression puis recréation du roster : elle effacerait
+        // PSP, compétences et blessures d'une équipe importée.
+        if (equipe.ImporteeDeTeamId is not null)
+            throw new InvalidOperationException(
+                "Une équipe importée ne peut pas être refaite : modifiez-la joueur par joueur.");
 
         var teamType = await GetTeamTypeAvecPostesAsync(equipe.TeamTypeId)
             ?? throw new InvalidOperationException("Type d'équipe introuvable");

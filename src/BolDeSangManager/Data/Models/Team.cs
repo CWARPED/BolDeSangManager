@@ -56,6 +56,18 @@ public class Team
 
     public DateTime CreeLe { get; set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// Équipe d'une autre ligue dont celle-ci est la COPIE (import en saisie
+    /// libre, <c>SaisieLibreService.ImporterEquipeAsync</c>). Null = équipe
+    /// créée normalement. Sans clé étrangère : l'originale peut être supprimée
+    /// avec sa ligue sans toucher à la copie.
+    ///
+    /// Une équipe importée ne passe jamais par la refonte complète
+    /// (<c>TeamService.ModifierEquipeAsync</c> recrée le roster et effacerait
+    /// l'acquis importé) : elle se modifie en mode tournoi.
+    /// </summary>
+    public int? ImporteeDeTeamId { get; set; }
+
     public ICollection<TeamPlayer> Joueurs { get; set; } = [];
 
     /// <summary>Staff détenu par l'équipe (source de vérité depuis le dev staff).</summary>

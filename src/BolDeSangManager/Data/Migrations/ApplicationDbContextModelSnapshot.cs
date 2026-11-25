@@ -1410,6 +1410,9 @@ namespace BolDeSangManager.Migrations
                     b.Property<int>("FansDevoues")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("ImporteeDeTeamId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("LeagueId")
                         .HasColumnType("INTEGER");
 
