@@ -1,5 +1,6 @@
 @page "/equipes/{Id:int}"
 @rendermode InteractiveServer
+@attribute [Authorize]
 @using BolDeSangManager.Helpers
 @inject TeamService TeamService
 @inject MatchService MatchService

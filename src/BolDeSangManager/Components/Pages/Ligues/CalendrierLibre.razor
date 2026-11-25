@@ -1,5 +1,6 @@
 @page "/ligues/{Id:int}/calendrier"
 @rendermode InteractiveServer
+@attribute [Authorize]
 @using BolDeSangManager.Helpers
 @inject LeagueService LeagueService
 @inject NavigationManager Nav
