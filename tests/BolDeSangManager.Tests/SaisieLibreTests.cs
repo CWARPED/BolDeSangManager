@@ -170,6 +170,83 @@ public class SaisieLibreTests : IDisposable
         Assert.Equal(avant.Blessures.Count, apres.Blessures.Count);
     }
 
+    // ── Retirer un joueur ───────────────────────────────────────────────────
+
+    private async Task<int> TeamIdAsync(int joueurId)
+    {
+        await using var db = _factory.CreateContext();
+        return (await db.TeamPlayers.SingleAsync(x => x.Id == joueurId)).TeamId;
+    }
+
+    private Task RetirerAsync(ApplicationDbContext db, int teamId, string userId, params int[] ids) =>
+        Libre(db).ModifierEquipeEnCoursAsync(teamId, userId, "Équipe A", 500_000,
+            new Dictionary<int, int>(), new Dictionary<int, CoupDePouceSaisi>(), [], ids);
+
+    /// <summary>Joueur jamais aligné : retiré avec ses compétences, et tracé.</summary>
+    [Theory]
+    [InlineData(LeagueStatus.Inscription)]
+    [InlineData(LeagueStatus.EnCours)]
+    public async Task RetirerJoueur_JamaisAligne_SupprimeEtTrace(LeagueStatus statut)
+    {
+        var j = await JoueurLibreAsync(statut: statut);
+        await using (var db = _factory.CreateContext())
+            await Libre(db).ModifierProgressionAsync(j.Id, j.Coach, new ProgressionLibre(3, false, [j.Blocage], [], []));
+        var teamId = await TeamIdAsync(j.Id);
+
+        await using (var db = _factory.CreateContext())
+            await RetirerAsync(db, teamId, j.Coach, j.Id);
+
+        await using var verif = _factory.CreateContext();
+        Assert.False(await verif.TeamPlayers.AnyAsync(x => x.Id == j.Id));
+        Assert.False(await verif.TeamPlayerSkills.AnyAsync(x => x.TeamPlayerId == j.Id));
+        Assert.Contains(await verif.ModificationsLibres.Where(m => m.TeamId == teamId).ToListAsync(),
+            m => m.Champ == "Joueur retiré" && m.Avant.Contains("Grishnak"));
+    }
+
+    /// <summary>
+    /// Joueur présent sur une feuille de match : le supprimer effacerait ses
+    /// lignes de feuille (cascade) et fausserait l'historique. Refus, rien écrit.
+    /// </summary>
+    [Fact]
+    public async Task RetirerJoueur_DejaAligne_Refuse_RienNestEcrit()
+    {
+        var j = await JoueurLibreAsync();
+        var teamId = await TeamIdAsync(j.Id);
+        await using (var db = _factory.CreateContext())
+        {
+            var m = await DataSeeder.SeedMatchAsync(db, teamId, teamId);
+            var f = new MatchSheet { MatchId = m.Id, SaisiParId = j.Coach };
+            db.MatchSheets.Add(f);
+            await db.SaveChangesAsync();
+            db.MatchPlayerRecords.Add(new MatchPlayerRecord { MatchSheetId = f.Id, TeamPlayerId = j.Id, EstCoteDomicile = true });
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = _factory.CreateContext())
+            await Assert.ThrowsAsync<InvalidOperationException>(() => RetirerAsync(db, teamId, j.Coach, j.Id));
+
+        await using var verif = _factory.CreateContext();
+        Assert.True(await verif.TeamPlayers.AnyAsync(x => x.Id == j.Id));
+        Assert.Equal(1, await verif.MatchPlayerRecords.CountAsync());
+        Assert.False(await verif.ModificationsLibres.AnyAsync(m => m.Champ == "Joueur retiré"));
+    }
+
+    [Fact]
+    public async Task RetirerJoueur_DUneAutreEquipe_Refuse()
+    {
+        var j = await JoueurLibreAsync();
+        int autreTeam;
+        await using (var db = _factory.CreateContext())
+        {
+            var t = await db.Teams.SingleAsync();
+            autreTeam = (await DataSeeder.SeedTeamAsync(db, t.LeagueId, j.Coach, t.TeamTypeId, "Autre")).Id;
+        }
+        await using (var db = _factory.CreateContext())
+            await Assert.ThrowsAsync<InvalidOperationException>(() => RetirerAsync(db, autreTeam, j.Coach, j.Id));
+        await using var verif = _factory.CreateContext();
+        Assert.True(await verif.TeamPlayers.AnyAsync(x => x.Id == j.Id));
+    }
+
     // ── Trésorerie et staff à tout moment ───────────────────────────────────
 
     private async Task<int> EquipeEnCoursAsync(bool libre, string? coachId = null)

@@ -337,7 +337,8 @@ public class SaisieLibreService(
         int teamId, string userId, string nom, int tresorerie,
         IReadOnlyDictionary<int, int> staff,
         IReadOnlyDictionary<int, CoupDePouceSaisi> coupsDePouce,
-        IReadOnlyList<(int positionId, string nom, int numero)> nouveauxJoueurs)
+        IReadOnlyList<(int positionId, string nom, int numero)> nouveauxJoueurs,
+        IReadOnlyCollection<int>? joueursRetires = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync();
         try
@@ -346,6 +347,10 @@ public class SaisieLibreService(
             if (string.IsNullOrWhiteSpace(nom))
                 throw new InvalidOperationException("Le nom de l'équipe est obligatoire.");
             SaisieLibreRegles.ValiderTresorerie(tresorerie);
+
+            // Retraits AVANT les ajouts : un numéro libéré peut être repris.
+            if (joueursRetires is { Count: > 0 })
+                await RetirerJoueursAsync(teamId, userId, joueursRetires);
 
             // Postes : uniquement ceux de la race de l'équipe.
             var postes = await db.PlayerPositions.Where(p => p.TeamTypeId == equipe.TeamTypeId)
@@ -381,6 +386,51 @@ public class SaisieLibreService(
             db.ChangeTracker.Clear();
             throw;
         }
+    }
+
+    /// <summary>
+    /// Joueurs de l'équipe déjà présents sur une feuille de match : ils ne
+    /// peuvent pas être retirés (même prédicat pour l'écran et le service).
+    /// </summary>
+    public async Task<HashSet<int>> GetJoueursAlignesAsync(int teamId) =>
+        (await db.MatchPlayerRecords.Where(r => r.TeamPlayer.TeamId == teamId)
+            .Select(r => r.TeamPlayerId).Distinct().ToListAsync()).ToHashSet();
+
+    /// <summary>
+    /// Retire des joueurs de l'effectif (saisie libre). Suppression réelle,
+    /// compétences, blessures et améliorations comprises — réservée aux joueurs
+    /// jamais alignés : supprimer un joueur présent sur une feuille effacerait
+    /// ses lignes de feuille (cascade) et fausserait l'historique des matchs.
+    /// </summary>
+    async Task RetirerJoueursAsync(int teamId, string userId, IReadOnlyCollection<int> ids)
+    {
+        var joueurs = await db.TeamPlayers
+            .Include(j => j.PlayerPosition)
+            .Include(j => j.Competences)
+            .Include(j => j.Blessures)
+            .Include(j => j.Improvements)
+            .Where(j => ids.Contains(j.Id))
+            .ToListAsync();
+        if (joueurs.Count != ids.Distinct().Count() || joueurs.Any(j => j.TeamId != teamId))
+            throw new InvalidOperationException("Joueur introuvable dans cette équipe.");
+
+        var alignes = await GetJoueursAlignesAsync(teamId);
+        if (joueurs.FirstOrDefault(j => alignes.Contains(j.Id)) is { } aligne)
+            throw new InvalidOperationException(
+                $"« {aligne.Nom} » a déjà joué un match : il ne peut pas être retiré de l'équipe.");
+
+        foreach (var j in joueurs)
+        {
+            var libelle = j.Nom == $"#{j.Numero}" ? j.Nom : $"#{j.Numero} {j.Nom}";
+            Tracer(teamId, userId, "Équipe", [("Joueur retiré", $"{libelle} ({j.PlayerPosition?.Nom})", "—")]);
+            db.TeamPlayerSkills.RemoveRange(j.Competences);
+            db.PlayerInjuries.RemoveRange(j.Blessures);
+            db.PlayerImprovements.RemoveRange(j.Improvements);
+            db.TeamPlayers.Remove(j);
+        }
+        await db.SaveChangesAsync();
+        logger.LogInformation("Saisie libre : {Nb} joueur(s) retiré(s) de l'équipe id={TeamId} par {UserId}",
+            joueurs.Count, teamId, userId);
     }
 
     /// <summary>

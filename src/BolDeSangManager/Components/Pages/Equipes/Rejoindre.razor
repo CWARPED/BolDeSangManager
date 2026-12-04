@@ -163,7 +163,7 @@ else
                 @if (_modeTournoi && _slots.Any(s => s.Existant))
                 {
                     <MudText Typo="Typo.caption" Color="Color.Secondary" Class="d-block mb-2">
-                        Les joueurs déjà dans l'équipe se modifient avec le crayon de leur ligne sur la fiche.
+                        Les joueurs déjà dans l'équipe se modifient avec le crayon de leur ligne sur la fiche ; la corbeille les retire à l'enregistrement.
                     </MudText>
                 }
                 @foreach (var slot in _slots.ToList())
@@ -176,6 +176,12 @@ else
                                 <MudText Typo="Typo.caption" Style="width:20px; color:#999">@slot.Numero</MudText>
                                 <MudText Typo="Typo.body2" Style="min-width:120px"><b>@slot.PositionNom</b></MudText>
                                 <MudText Typo="Typo.body2" Style="flex:1">@slot.Nom</MudText>
+                                @if (!_alignes.Contains(slot.JoueurId))
+                                {
+                                    <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small"
+                                                   Color="Color.Error" title="Retirer ce joueur de l'équipe"
+                                                   OnClick="@(() => RetirerExistant(slot))" />
+                                }
                             </MudStack>
                         </MudPaper>
                         continue;
@@ -347,6 +353,10 @@ else
     TeamType? _selectedType;
     string _nomEquipe = "";
     readonly List<PlayerSlot> _slots = [];
+    /// <summary>Joueurs existants retirés à l'écran, supprimés à l'enregistrement.</summary>
+    readonly List<int> _retires = [];
+    /// <summary>Joueurs déjà présents sur une feuille de match : non retirables.</summary>
+    HashSet<int> _alignes = [];
 
     // Saisie libre : stars accessibles à la race, proposées sur les coups de
     // pouce « Star player ».
@@ -482,11 +492,14 @@ else
             foreach (var s in equipe.Staff)
                 _staffQuantites[s.LeagueStaffTypeId] = s.Quantite;
 
+            if (_modeTournoi)
+                _alignes = await SaisieLibre.GetJoueursAlignesAsync(TeamId);
             foreach (var j in equipe.Joueurs.Where(j => !j.EstMort && !j.EstRetraite).OrderBy(j => j.Numero))
             {
                 _slots.Add(new PlayerSlot
                 {
                     Existant = _modeTournoi,
+                    JoueurId = j.Id,
                     PositionId = j.PlayerPositionId,
                     PositionNom = j.PlayerPosition?.Nom ?? "",
                     // Coût d'EMBAUCHE du poste, pas la valeur du joueur : cet
@@ -630,7 +643,8 @@ else
                 await SaisieLibre.ModifierEquipeEnCoursAsync(TeamId, _userId, _nomEquipe, _tresorerieLibre,
                     _staffQuantites.Where(kv => staffLigue.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value),
                     _coupsDePouce,
-                    _slots.Where(s => !s.Existant).Select(s => (s.PositionId, s.Nom, s.Numero)).ToList());
+                    _slots.Where(s => !s.Existant).Select(s => (s.PositionId, s.Nom, s.Numero)).ToList(),
+                    _retires);
                 Snackbar.Add("Équipe modifiée.", Severity.Success);
                 Nav.NavigateTo($"/equipes/{TeamId}");
                 return;
@@ -754,10 +768,18 @@ else
         }
     </text>;
 
+    void RetirerExistant(PlayerSlot slot)
+    {
+        _slots.Remove(slot);
+        _retires.Add(slot.JoueurId);
+    }
+
     sealed class PlayerSlot
     {
         /// <summary>Joueur déjà dans l'équipe (mode tournoi) : affiché, jamais réécrit.</summary>
         public bool Existant { get; set; }
+        /// <summary>Id du joueur existant (0 pour un nouveau joueur).</summary>
+        public int JoueurId { get; set; }
         public int PositionId { get; set; }
         public string PositionNom { get; set; } = "";
         public int Cout { get; set; }
