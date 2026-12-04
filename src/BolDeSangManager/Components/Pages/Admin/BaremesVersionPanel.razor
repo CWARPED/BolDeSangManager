@@ -126,6 +126,20 @@ else
 
     <MudDivider Class="my-4" />
 
+    <MudText Typo="Typo.subtitle2" Class="mb-1"><b>Renvoi de joueurs</b></MudText>
+    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3 d-block">
+        À l'après-match, un renvoi ne peut pas laisser moins de joueurs disponibles
+        pour le prochain match. 0 = aucun minimum.
+    </MudText>
+    <MudGrid Spacing="2">
+        <MudItem xs="6" sm="3">
+            <MudNumericField T="int" @bind-Value="_minRenvoi" Label="Joueurs minimum"
+                             Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Max="16" />
+        </MudItem>
+    </MudGrid>
+
+    <MudDivider Class="my-4" />
+
     <MudText Typo="Typo.subtitle2" Class="mb-1"><b>Améliorations de joueur</b></MudText>
     <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3 d-block">
         Hausse de valeur en po. S'applique <b>immédiatement</b>, y compris aux
@@ -228,6 +242,7 @@ else
     int _ptVictoire, _ptNul, _ptDefaite, _ptTd, _ptElim, _ptInt, _ptPasse, _ptDev, _ptAgr;
     int _hPrincipale, _hSecondaire, _hArmure, _hMouvement, _hCapacitePasse, _hAgilite, _hForce, _hElite;
     List<PalierAmeliorationPsp> _paliers = [];
+    int _minRenvoi;
     bool _enCours;
 
     // Version réellement chargée dans les champs. Sans ce garde-fou, changer de
@@ -272,6 +287,8 @@ else
         _ptPasse    = pts.ParPasse;
         _ptDev      = pts.ParDeviation;
         _ptAgr      = pts.ParAgression;
+
+        _minRenvoi  = Version.MinJoueursApresRenvoi;
 
         // Le barème d'amélioration est relu depuis le service : la RulesVersion
         // reçue en paramètre vient d'une requête qui ne charge PAS ses paliers.
@@ -332,6 +349,8 @@ else
                 ParDeviation    = _ptDev,
                 ParAgression    = _ptAgr
             });
+
+            await DataEditService.ModifierMinJoueursApresRenvoiAsync(Version.Id, _minRenvoi);
 
             await DataEditService.ModifierBaremeAmeliorationAsync(Version.Id, new BaremeAmelioration
             {

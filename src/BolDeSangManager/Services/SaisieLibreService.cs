@@ -241,7 +241,8 @@ public class SaisieLibreService(
             {
                 case InjuryType.Sequelle when b.StatAffectee is { } st: Modifier(joueur, st, +1); break;
                 case InjuryType.Mort: joueur.EstMort = false; break;
-                case InjuryType.RetraiteTemporaire: joueur.EstRetraite = false; break;
+                // Un joueur renvoyé reste hors effectif.
+                case InjuryType.RetraiteTemporaire: joueur.EstRetraite = joueur.RenvoyeLe is not null; break;
             }
             db.PlayerInjuries.Remove(b);
             traces.Add(("Blessure", BlessureHelpers.Resume(b.Type, b.StatAffectee), "—"));
@@ -397,10 +398,11 @@ public class SaisieLibreService(
             .Select(r => r.TeamPlayerId).Distinct().ToListAsync()).ToHashSet();
 
     /// <summary>
-    /// Retire des joueurs de l'effectif (saisie libre). Suppression réelle,
-    /// compétences, blessures et améliorations comprises — réservée aux joueurs
-    /// jamais alignés : supprimer un joueur présent sur une feuille effacerait
-    /// ses lignes de feuille (cascade) et fausserait l'historique des matchs.
+    /// Retire des joueurs de l'effectif (saisie libre). Joueur jamais aligné :
+    /// suppression réelle, compétences, blessures et améliorations comprises.
+    /// Joueur déjà présent sur une feuille : RENVOI (il quitte l'effectif mais
+    /// reste en base) — le supprimer effacerait ses lignes de feuille
+    /// (cascade) et fausserait l'historique des matchs.
     /// </summary>
     async Task RetirerJoueursAsync(int teamId, string userId, IReadOnlyCollection<int> ids)
     {
@@ -413,15 +415,19 @@ public class SaisieLibreService(
             .ToListAsync();
         if (joueurs.Count != ids.Distinct().Count() || joueurs.Any(j => j.TeamId != teamId))
             throw new InvalidOperationException("Joueur introuvable dans cette équipe.");
+        if (joueurs.FirstOrDefault(j => j.EstMort || j.EstRetraite) is { } absent)
+            throw new InvalidOperationException($"« {absent.Nom} » ne fait plus partie de l'effectif.");
 
         var alignes = await GetJoueursAlignesAsync(teamId);
-        if (joueurs.FirstOrDefault(j => alignes.Contains(j.Id)) is { } aligne)
-            throw new InvalidOperationException(
-                $"« {aligne.Nom} » a déjà joué un match : il ne peut pas être retiré de l'équipe.");
-
         foreach (var j in joueurs)
         {
             var libelle = j.Nom == $"#{j.Numero}" ? j.Nom : $"#{j.Numero} {j.Nom}";
+            if (alignes.Contains(j.Id))
+            {
+                Tracer(teamId, userId, "Équipe", [("Joueur renvoyé", $"{libelle} ({j.PlayerPosition?.Nom})", "—")]);
+                teamService.AppliquerRenvois([j]);
+                continue;
+            }
             Tracer(teamId, userId, "Équipe", [("Joueur retiré", $"{libelle} ({j.PlayerPosition?.Nom})", "—")]);
             db.TeamPlayerSkills.RemoveRange(j.Competences);
             db.PlayerInjuries.RemoveRange(j.Blessures);

@@ -54,7 +54,12 @@ public class DataEditService(ApplicationDbContext db, ILogger<DataEditService> l
             // le serait et la création de ligue n'aurait pas de valeur par défaut.
             var premiere = !await db.RulesVersions.AnyAsync(v => v.GameId == gameId);
 
-            var nouvelle = new RulesVersion { GameId = gameId, Nom = nomNet, Ordre = ordre, EstActive = premiere };
+            var typeJeu = await db.Games.Where(g => g.Id == gameId).Select(g => g.Type).FirstAsync();
+            var nouvelle = new RulesVersion
+            {
+                GameId = gameId, Nom = nomNet, Ordre = ordre, EstActive = premiere,
+                MinJoueursApresRenvoi = RulesVersion.MinJoueursApresRenvoiParDefaut(typeJeu)
+            };
             db.RulesVersions.Add(nouvelle);
             await db.SaveChangesAsync();
 
@@ -105,6 +110,7 @@ public class DataEditService(ApplicationDbContext db, ILogger<DataEditService> l
                 SurcoutElite        = vSource.SurcoutElite
             };
             haussesSource.AppliquerA(vDest);
+            vDest.MinJoueursApresRenvoi = vSource.MinJoueursApresRenvoi;
             await db.SaveChangesAsync();
         }
 
@@ -1435,6 +1441,21 @@ public class DataEditService(ApplicationDbContext db, ILogger<DataEditService> l
             ?? throw new InvalidOperationException("Version de règles introuvable");
 
         return BaremeAmelioration.DeVersion(version);
+    }
+
+    /// <summary>
+    /// Minimum de joueurs éligibles qu'un renvoi doit laisser (0 = aucun).
+    /// Borné à la taille maximale d'une Liste d'Équipe (16).
+    /// </summary>
+    public async Task ModifierMinJoueursApresRenvoiAsync(int versionId, int minimum)
+    {
+        if (minimum is < 0 or > 16)
+            throw new InvalidOperationException($"Minimum de joueurs invalide : {minimum} (attendu 0 à 16).");
+        var version = await db.RulesVersions.FindAsync(versionId)
+            ?? throw new InvalidOperationException("Version de règles introuvable");
+        version.MinJoueursApresRenvoi = minimum;
+        await db.SaveChangesAsync();
+        logger.LogInformation("Version id={Id} : minimum de joueurs après renvoi = {Min}", versionId, minimum);
     }
 
     public async Task ModifierBaremeAmeliorationAsync(int versionId, BaremeAmelioration bareme)

@@ -293,7 +293,55 @@ else
         }
     </MudPaper>
 
-    <!-- Section 3 : Relances -->
+    <!-- Section 3 : Renvoyer un joueur (LRB, après les embauches) -->
+    var candidatsRenvoi = CandidatsRenvoi();
+    @if (candidatsRenvoi.Any() || _renvois.Any())
+    {
+        <MudPaper Elevation="2" Class="pa-4 mb-4">
+            <MudText Typo="Typo.subtitle1" Class="mb-1">
+                <MudIcon Icon="@Icons.Material.Filled.PersonRemove" Color="Color.Error" Class="mr-1" />
+                <b>Renvoyer un joueur</b>
+            </MudText>
+            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3 d-block">
+                Le joueur quitte l'équipe, sans remboursement.@(_minRenvoi > 0 ? $" Il doit rester au moins {_minRenvoi} joueurs disponibles pour le prochain match." : "")
+            </MudText>
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                <div style="flex:0 1 420px">
+                    <MudSelect T="int?" @bind-Value="_joueurARenvoyer" Placeholder="Choisir un joueur"
+                               Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                        @foreach (var j in candidatsRenvoi)
+                        {
+                            <MudSelectItem T="int?" Value="@((int?)j.Id)">
+                                #@j.Numero @j.Nom — @j.PlayerPosition?.Nom@(j.EstRetraite ? " (retraite temporaire)" : "")
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                </div>
+                <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small"
+                           Disabled="@(_joueurARenvoyer is not int choisi || RefusRenvoiPour(choisi) is not null)"
+                           OnClick="AjouterRenvoi">Renvoyer</MudButton>
+            </MudStack>
+            @if (_joueurARenvoyer is int jid && RefusRenvoiPour(jid) is string refus)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Error" Class="mt-1 d-block">@refus</MudText>
+            }
+            @if (_renvois.Any())
+            {
+                <MudText Typo="Typo.caption" Color="Color.Warning" Class="mt-2 d-block">
+                    <b>Renvoyés à la validation :</b>
+                    @foreach (var id in _renvois.ToList())
+                    {
+                        var j = _equipe.Joueurs.First(x => x.Id == id);
+                        <span> #@j.Numero @j.Nom</span>
+                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" title="Garder ce joueur"
+                                       Color="Color.Error" OnClick="@(() => _renvois.Remove(id))" />
+                    }
+                </MudText>
+            }
+        </MudPaper>
+    }
+
+    <!-- Section 4 : Relances -->
     @if (_typeRelances is not null && BolDeSangManager.Services.StaffService.QuantiteRelances(_equipe) < _plafondRelances)
     {
         var coutRelance = (_equipe.TeamType?.CoutRelance ?? 50_000) * 2;
@@ -366,6 +414,12 @@ else
     int _nouvellesRelances;
     bool _saving;
 
+    // Renvois : appliqués à la validation, comme les recrues payantes.
+    List<int> _renvois = [];
+    int? _joueurARenvoyer;
+    /// <summary>Minimum de joueurs éligibles (version de règles) ; 0 en saisie libre.</summary>
+    int _minRenvoi;
+
     /// <summary>
     /// Définition « Relances » de la ligue. Le plafond n'est plus codé en dur :
     /// il vient des règles, et peut être absent (aucune limite).
@@ -420,6 +474,8 @@ else
         // même si l'association a ajusté son barème.
         _bareme = BaremeAmelioration.DeVersion(_match.Division?.League?.RulesVersion);
         _postesDisponibles = await TeamService.GetPostesDisponiblesAsync(_equipe.TeamTypeId);
+        _minRenvoi = _match.Division?.League is { SaisieLibre: false } lr
+            ? lr.RulesVersion?.MinJoueursApresRenvoi ?? 0 : 0;
 
         // Postes offerts par une règle spéciale de la race. Liste vide dans la
         // très grande majorité des cas : la section n'apparaît alors même pas.
@@ -626,6 +682,24 @@ else
         }
     }
 
+    /// <summary>Joueurs de la Liste d'Équipe (retraite temporaire comprise), hors renvois en attente.</summary>
+    List<TeamPlayer> CandidatsRenvoi() =>
+        _equipe?.Joueurs.Where(j => !j.EstMort && j.RenvoyeLe is null && !_renvois.Contains(j.Id))
+            .OrderBy(j => j.Numero).ToList() ?? [];
+
+    /// <summary>Même règle que le service (minimum de joueurs éligibles).</summary>
+    string? RefusRenvoiPour(int joueurId) =>
+        _equipe is null ? null
+        : BolDeSangManager.Services.TeamService.RefusRenvoi(
+            _equipe.Joueurs, [.. _renvois, joueurId], _recrutesEnAttente.Count, _minRenvoi);
+
+    void AjouterRenvoi()
+    {
+        if (_joueurARenvoyer is not int id || RefusRenvoiPour(id) is not null) return;
+        _renvois.Add(id);
+        _joueurARenvoyer = null;
+    }
+
     void AjouterRecrue(PlayerPosition pos)
     {
         if (_equipe is null) return;
@@ -664,7 +738,8 @@ else
                 competences,
                 nouveauxJoueurs,
                 _nouvellesRelances,
-                TeamService);
+                TeamService,
+                _renvois);
 
             Snackbar.Add("Après-match validé !", Severity.Success);
             Nav.NavigateTo("/matchs");

@@ -159,6 +159,7 @@ public class GameDataExportService(ApplicationDbContext db, ILogger<GameDataExpo
             HausseAgilite: version.HausseAgilite,
             HausseForce: version.HausseForce,
             SurcoutElite: version.SurcoutElite,
+            MinJoueursApresRenvoi: version.MinJoueursApresRenvoi,
             PaliersAmelioration: paliersAmelioration.Select(p => new PalierAmeliorationGdDto(
                 p.Rang, p.CoutAleaPrincipale, p.CoutChoixPrincipale,
                 p.CoutSecondaire, p.CoutCaracteristique
@@ -260,6 +261,9 @@ public class GameDataExportService(ApplicationDbContext db, ILogger<GameDataExpo
                 HausseAgilite       = dto.HausseAgilite       ?? baremeDefaut.HausseAgilite,
                 HausseForce         = dto.HausseForce         ?? baremeDefaut.HausseForce,
                 SurcoutElite        = dto.SurcoutElite        ?? baremeDefaut.SurcoutElite,
+                // Absent d'un export antérieur : valeur du jeu (11 BB, aucun DB).
+                MinJoueursApresRenvoi = dto.MinJoueursApresRenvoi
+                                        ?? RulesVersion.MinJoueursApresRenvoiParDefaut(game.Type),
                 // #22 — absent d'un export antérieur : pas de présentation.
                 Presentation        = dto.Presentation ?? string.Empty
             };
@@ -1224,6 +1228,8 @@ record GameDataExportDto(
     int? HausseAgilite = null,
     int? HausseForce = null,
     int? SurcoutElite = null,
+    // Minimum de joueurs éligibles après un renvoi. Absent ⇒ valeur du jeu.
+    int? MinJoueursApresRenvoi = null,
     // Coût en PSP par rang. Absent d'un export antérieur ⇒ tableau LRB.
     List<PalierAmeliorationGdDto>? PaliersAmelioration = null,
     // Texte de présentation de la version (#22). Optionnel (rétrocompat).

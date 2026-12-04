@@ -176,12 +176,11 @@ else
                                 <MudText Typo="Typo.caption" Style="width:20px; color:#999">@slot.Numero</MudText>
                                 <MudText Typo="Typo.body2" Style="min-width:120px"><b>@slot.PositionNom</b></MudText>
                                 <MudText Typo="Typo.body2" Style="flex:1">@slot.Nom</MudText>
-                                @if (!_alignes.Contains(slot.JoueurId))
-                                {
-                                    <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small"
-                                                   Color="Color.Error" title="Retirer ce joueur de l'équipe"
-                                                   OnClick="@(() => RetirerExistant(slot))" />
-                                }
+                                @* Déjà aligné : renvoyé (gardé pour l'historique) ; sinon supprimé. *@
+                                <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline" Size="Size.Small"
+                                               Color="Color.Error"
+                                               title="@(_alignes.Contains(slot.JoueurId) ? "Renvoyer ce joueur (il reste dans l'historique des matchs)" : "Retirer ce joueur de l'équipe")"
+                                               OnClick="@(() => RetirerExistant(slot))" />
                             </MudStack>
                         </MudPaper>
                         continue;
@@ -355,7 +354,7 @@ else
     readonly List<PlayerSlot> _slots = [];
     /// <summary>Joueurs existants retirés à l'écran, supprimés à l'enregistrement.</summary>
     readonly List<int> _retires = [];
-    /// <summary>Joueurs déjà présents sur une feuille de match : non retirables.</summary>
+    /// <summary>Joueurs déjà présents sur une feuille de match : renvoyés plutôt que supprimés.</summary>
     HashSet<int> _alignes = [];
 
     // Saisie libre : stars accessibles à la race, proposées sur les coups de

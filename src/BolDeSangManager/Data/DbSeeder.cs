@@ -422,7 +422,8 @@ public static class DbSeeder
             new RulesVersion { GameId = bb.Id, Nom = "Saison 3", EstActive = true, Ordre = 1,
                                PspParTouchdown = 3 },
             new RulesVersion { GameId = dbg.Id, Nom = "Edition 2022", EstActive = true, Ordre = 1,
-                               PspParTouchdown = 5 }
+                               PspParTouchdown = 5,
+                               MinJoueursApresRenvoi = RulesVersion.MinJoueursApresRenvoiParDefaut(GameType.DungeonBowl) }
         );
         await db.SaveChangesAsync();
     }

@@ -146,7 +146,8 @@ public class PersonalDataExportService(
                     ValeurActuelle: ValeurJoueurCalculator.Calculer(j, BaremeAmelioration.DeVersion(e.League?.RulesVersion)),
                     RecruteLe: j.RecruteLe,
                     EstMort: j.EstMort,
-                    EstRetraite: j.EstRetraite))]))],
+                    EstRetraite: j.EstRetraite,
+                    RenvoyeLe: j.RenvoyeLe))]))],
             Matchs: [.. matchs.Select(m =>
             {
                 var chezMoi = equipeIds.Contains(m.EquipeDomicileId);
@@ -218,7 +219,8 @@ public class PersonalDataExportService(
         int ValeurActuelle,
         DateTime RecruteLe,
         bool EstMort,
-        bool EstRetraite);
+        bool EstRetraite,
+        DateTime? RenvoyeLe = null);
 
     public record MatchExport(
         int Ronde,

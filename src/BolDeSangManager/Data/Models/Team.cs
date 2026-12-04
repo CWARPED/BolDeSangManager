@@ -182,7 +182,22 @@ public class TeamPlayer
     /// </summary>
     public string Haines { get; set; } = string.Empty;
     public bool EstMort { get; set; } = false;
+
+    /// <summary>
+    /// Hors de l'effectif : retraite temporaire (LRB) OU renvoi
+    /// (<see cref="RenvoyeLe"/>). Tous les écrans et calculs (VEA, feuilles,
+    /// PDF) filtrent déjà sur ce drapeau : un renvoyé en sort donc partout.
+    /// </summary>
     public bool EstRetraite { get; set; } = false;
+
+    /// <summary>
+    /// Date du renvoi (LRB, après-match « Embauches, Renvois et Retraites
+    /// Temporaires »). Renseignée ⇒ <see cref="EstRetraite"/> vaut aussi
+    /// <c>true</c>, et rien ne doit la lever : l'inversion d'une retraite
+    /// temporaire (correction de feuille, saisie libre) laisse un renvoyé
+    /// hors effectif. Le joueur reste en base pour l'historique des matchs.
+    /// </summary>
+    public DateTime? RenvoyeLe { get; set; }
 
     /// <summary>
     /// Capitaine de l'équipe (règle spéciale « Capitaine »). Drapeau porté par

@@ -354,7 +354,7 @@ else
             {
                 <MudText Typo="Typo.subtitle2" Color="Color.Secondary" Class="mt-4 mb-2">
                     <MudIcon Icon="@Icons.Material.Filled.PersonOff" Size="Size.Small" Class="mr-1" />
-                    Morts &amp; Retraités (@absents.Count)
+                    Morts, retraités &amp; renvoyés (@absents.Count)
                 </MudText>
                 <div style="overflow-x:auto">
                     @* Atténuation par LIGNE, pas sur la table : le panneau d'édition
@@ -388,6 +388,11 @@ else
                                 @if (j.EstMort)
                                 {
                                     <MudChip T="string" Color="Color.Error" Size="Size.Small">Mort</MudChip>
+                                }
+                                else if (j.RenvoyeLe is DateTime renvoye)
+                                {
+                                    <MudChip T="string" Color="Color.Default" Size="Size.Small"
+                                             title="@($"Renvoyé le {renvoye.ToLocalTime():dd/MM/yyyy}")">Renvoyé</MudChip>
                                 }
                                 else
                                 {

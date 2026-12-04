@@ -1095,6 +1095,9 @@ namespace BolDeSangManager.Migrations
                     b.Property<int>("HausseSecondaire")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("MinJoueursApresRenvoi")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Nom")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1556,6 +1559,9 @@ namespace BolDeSangManager.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("RecruteLe")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("RenvoyeLe")
                         .HasColumnType("TEXT");
 
                     b.Property<int>("TeamId")

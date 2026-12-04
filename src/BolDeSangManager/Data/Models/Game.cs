@@ -145,6 +145,17 @@ public class RulesVersion
     public int SurcoutElite { get; set; } = 10_000;
 
     /// <summary>
+    /// Renvoi d'un joueur à l'après-match : interdit s'il laisse moins de N
+    /// joueurs éligibles pour le prochain match (LRB Saison 3 : 11). 0 = aucun
+    /// minimum (Dungeon Bowl). Réglé par l'association, par version.
+    /// </summary>
+    public int MinJoueursApresRenvoi { get; set; } = 11;
+
+    /// <summary>Valeur d'une version neuve ou d'un export antérieur au réglage.</summary>
+    public static int MinJoueursApresRenvoiParDefaut(GameType type) =>
+        type == GameType.BloodBowl ? 11 : 0;
+
+    /// <summary>
     /// Coût en PSP par rang d'amélioration (LRB « Tableau des Améliorations »).
     /// Vide = repli sur le tableau LRB par défaut.
     /// </summary>

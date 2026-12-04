@@ -205,10 +205,10 @@ public class SaisieLibreTests : IDisposable
 
     /// <summary>
     /// Joueur présent sur une feuille de match : le supprimer effacerait ses
-    /// lignes de feuille (cascade) et fausserait l'historique. Refus, rien écrit.
+    /// lignes de feuille (cascade). Il est RENVOYÉ : hors effectif, gardé en base.
     /// </summary>
     [Fact]
-    public async Task RetirerJoueur_DejaAligne_Refuse_RienNestEcrit()
+    public async Task RetirerJoueur_DejaAligne_Renvoye_HistoriqueConserve()
     {
         var j = await JoueurLibreAsync();
         var teamId = await TeamIdAsync(j.Id);
@@ -223,12 +223,14 @@ public class SaisieLibreTests : IDisposable
         }
 
         await using (var db = _factory.CreateContext())
-            await Assert.ThrowsAsync<InvalidOperationException>(() => RetirerAsync(db, teamId, j.Coach, j.Id));
+            await RetirerAsync(db, teamId, j.Coach, j.Id);
 
         await using var verif = _factory.CreateContext();
-        Assert.True(await verif.TeamPlayers.AnyAsync(x => x.Id == j.Id));
+        var renvoye = await verif.TeamPlayers.SingleAsync(x => x.Id == j.Id);
+        Assert.True(renvoye.EstRetraite);
+        Assert.NotNull(renvoye.RenvoyeLe);
         Assert.Equal(1, await verif.MatchPlayerRecords.CountAsync());
-        Assert.False(await verif.ModificationsLibres.AnyAsync(m => m.Champ == "Joueur retiré"));
+        Assert.True(await verif.ModificationsLibres.AnyAsync(m => m.Champ == "Joueur renvoyé"));
     }
 
     [Fact]

@@ -799,7 +799,39 @@ public class MatchService(
         List<(int joueurId, int skillId, bool estPrincipale, int pspDepensee)> competences,
         List<(int positionId, string nom, int numero)> nouveauxJoueurs,
         int nouvellesRelances,
-        TeamService teamService)
+        TeamService teamService,
+        IReadOnlyCollection<int>? joueursRenvoyes = null)
+    {
+        // Tout ou rien : un refus en cours de route (relance au-delà du
+        // plafond, renvoi interdit…) ne doit pas laisser des améliorations
+        // appliquées sur un après-match non validé.
+        await using var tx = await db.Database.BeginTransactionAsync();
+        try
+        {
+            await ValiderApresMatchCoachCoreAsync(matchId, teamId, competences, nouveauxJoueurs,
+                nouvellesRelances, teamService, joueursRenvoyes ?? []);
+            await tx.CommitAsync();
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            // Contexte scopé au circuit : ne rien garder de la tentative refusée.
+            db.ChangeTracker.Clear();
+            throw;
+        }
+
+        // L'autre coach doit voir arriver cette validation : c'est elle qui
+        // declenche l'auto-cloture quand les deux ont valide.
+        await NotifierMatchAsync(matchId);
+    }
+
+    async Task ValiderApresMatchCoachCoreAsync(
+        int matchId, int teamId,
+        List<(int joueurId, int skillId, bool estPrincipale, int pspDepensee)> competences,
+        List<(int positionId, string nom, int numero)> nouveauxJoueurs,
+        int nouvellesRelances,
+        TeamService teamService,
+        IReadOnlyCollection<int> joueursRenvoyes)
     {
         var match = await db.Matches
             .Include(m => m.Feuille)
@@ -824,6 +856,9 @@ public class MatchService(
         if (estExterieur && feuille.ApresMatchExterieurValide)
             throw new InvalidOperationException("L'après-match a déjà été validé pour cette équipe.");
 
+        // Renvois vérifiés AVANT toute écriture (minimum de joueurs éligibles).
+        var renvoyes = await teamService.VerifierRenvoisAsync(teamId, joueursRenvoyes, nouveauxJoueurs.Count);
+
         // Améliorations (Sélection Primaire si principale, Secondaire sinon)
         foreach (var (joueurId, skillId, estPrincipale, pspDepensee) in competences)
         {
@@ -835,6 +870,9 @@ public class MatchService(
         // Recruter nouveaux joueurs
         foreach (var (positionId, nom, numero) in nouveauxJoueurs)
             await teamService.RecruterJoueurAsync(teamId, positionId, nom, numero);
+
+        // Renvoyer (LRB : après les embauches, avant le staff et les relances).
+        teamService.AppliquerRenvois(renvoyes);
 
         // Acheter relances : chemin unique, qui écrit le staff (VEA, fiche, PDF).
         await teamService.AcheterRelancesAsync(teamId, nouvellesRelances);
@@ -851,11 +889,8 @@ public class MatchService(
         }
 
         await db.SaveChangesAsync();
-        logger.LogInformation("Après-match validé par coach de l'équipe id={TeamId} (match id={MatchId})", teamId, matchId);
-
-        // L'autre coach doit voir arriver cette validation : c'est elle qui
-        // declenche l'auto-cloture quand les deux ont valide.
-        await NotifierMatchAsync(matchId);
+        logger.LogInformation("Après-match validé par coach de l'équipe id={TeamId} (match id={MatchId}), {NbRenvois} renvoi(s)",
+            teamId, matchId, renvoyes.Count);
     }
 
     public async Task ModifierFeuilleAsync(int matchId, MatchSheet feuilleModifiee, List<MatchPlayerRecord> nouveauxRecords,
@@ -1012,7 +1047,8 @@ public class MatchService(
             {
                 case InjuryType.ManqueSuivant:      j.ManqueSuivantMatch = false; break;
                 case InjuryType.BlessurePersistante: j.ManqueSuivantMatch = false; break;
-                case InjuryType.RetraiteTemporaire: j.EstRetraite = false; break;
+                // Un joueur renvoyé ensuite reste hors effectif.
+                case InjuryType.RetraiteTemporaire: j.EstRetraite = j.RenvoyeLe is not null; break;
                 case InjuryType.Mort:               j.EstMort = false; break;
                 // Séquelle : RPM + caractéristique. Le cas « BlessurePersistante
                 // avec caractéristique » ne peut plus exister après la migration

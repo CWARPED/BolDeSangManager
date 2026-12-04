@@ -584,6 +584,83 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
     /// <c>MaxLigue</c> du staff de la ligue (null = aucun). Saisie libre : ni
     /// contrôle de fonds ni plafond, le débit reste.
     /// </summary>
+    /// <summary>
+    /// Renvoi de joueurs à l'après-match (LRB, « Embauches, Renvois et
+    /// Retraites Temporaires », étape 3) — VÉRIFICATION seule, rien n'est
+    /// écrit : l'appelant la fait passer AVANT toute autre écriture, puis
+    /// applique avec <see cref="AppliquerRenvois"/>.
+    ///
+    /// Refus si le renvoi laisse moins de <c>MinJoueursApresRenvoi</c> joueurs
+    /// éligibles pour le prochain match (présents, sans « rate le prochain
+    /// match ») ; les recrues du même après-match comptent, l'embauche (étape 2)
+    /// précédant le renvoi. Saisie libre : aucun minimum, comme toute règle de
+    /// composition.
+    /// </summary>
+    public async Task<List<TeamPlayer>> VerifierRenvoisAsync(int teamId, IReadOnlyCollection<int> joueurIds, int recruesAjoutees)
+    {
+        if (joueurIds.Count == 0) return [];
+        var equipe = await db.Teams
+            .Include(t => t.League).ThenInclude(l => l!.RulesVersion)
+            .Include(t => t.Joueurs)
+            .FirstOrDefaultAsync(t => t.Id == teamId)
+            ?? throw new InvalidOperationException("Équipe introuvable.");
+
+        var ids = joueurIds.Distinct().ToList();
+        var renvoyes = equipe.Joueurs.Where(j => ids.Contains(j.Id)).ToList();
+        if (renvoyes.Count != ids.Count)
+            throw new InvalidOperationException("Joueur introuvable dans cette équipe.");
+        // Un joueur en retraite temporaire reste sur la Liste d'Équipe (LRB) :
+        // il peut être renvoyé. Un mort ou un renvoyé, non.
+        if (renvoyes.FirstOrDefault(j => j.EstMort || j.RenvoyeLe is not null) is { } absent)
+            throw new InvalidOperationException($"« {absent.Nom} » ne fait plus partie de l'effectif.");
+
+        var minimum = equipe.League is { SaisieLibre: false } l ? l.RulesVersion.MinJoueursApresRenvoi : 0;
+        if (RefusRenvoi(equipe.Joueurs, ids, recruesAjoutees, minimum) is { } refus)
+            throw new InvalidOperationException(refus);
+        return renvoyes;
+    }
+
+    /// <summary>Joueur éligible pour le prochain match : présent et sans « rate le prochain match ».</summary>
+    public static bool EligibleProchainMatch(TeamPlayer j) =>
+        !j.EstMort && !j.EstRetraite && !j.ManqueSuivantMatch;
+
+    /// <summary>
+    /// Règle du minimum (LRB) : un renvoi ne doit pas AMENER l'effectif éligible
+    /// sous <paramref name="minimum"/>. Renvoyer un joueur non éligible (en
+    /// retraite temporaire, ou qui rate le prochain match) ne fait pas baisser
+    /// ce nombre : autorisé même si l'équipe est déjà en dessous. Même fonction
+    /// pour l'écran d'après-match et le service. Renvoie le motif du refus, ou
+    /// <c>null</c>.
+    /// </summary>
+    public static string? RefusRenvoi(IEnumerable<TeamPlayer> joueurs, IReadOnlyCollection<int> renvoyes,
+        int recruesAjoutees, int minimum)
+    {
+        if (minimum <= 0) return null;
+        var eligibles = joueurs.Where(EligibleProchainMatch).ToList();
+        var avant = recruesAjoutees + eligibles.Count;
+        var apres = avant - eligibles.Count(j => renvoyes.Contains(j.Id));
+        return apres < minimum && apres < avant
+            ? $"Renvoi impossible : il resterait {apres} joueur(s) disponible(s) pour le prochain match, {minimum} minimum."
+            : null;
+    }
+
+    /// <summary>
+    /// Applique un renvoi : le joueur sort de l'effectif (<c>EstRetraite</c>,
+    /// donc de la VEA, des feuilles et du PDF) mais reste en base — ses lignes
+    /// de feuilles de match font partie de l'historique. Il perd le titre de
+    /// capitaine. À enregistrer par l'appelant.
+    /// </summary>
+    public void AppliquerRenvois(IEnumerable<TeamPlayer> joueurs)
+    {
+        foreach (var j in joueurs)
+        {
+            j.EstRetraite = true;
+            j.RenvoyeLe = DateTime.UtcNow;
+            j.EstCapitaine = false;
+            logger.LogInformation("Joueur renvoyé : {Nom} (id={Id}) de l'équipe id={TeamId}", j.Nom, j.Id, j.TeamId);
+        }
+    }
+
     public async Task AcheterRelancesAsync(int teamId, int nombre)
     {
         if (nombre <= 0) return;

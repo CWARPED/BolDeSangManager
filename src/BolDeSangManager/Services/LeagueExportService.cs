@@ -203,6 +203,7 @@ public class LeagueExportService(
                     .Where(c => !c.EstCompetenceDepart)
                     .Select(c => c.Skill?.Nom ?? "").Where(n => n != "").ToList(),
                 Haines: HaineHelpers.Liste(j.Haines),
+                RenvoyeLe: j.RenvoyeLe,
                 Blessures: j.Blessures
                     .Select(b => new BlessureExportDto(b.Type, b.StatAffectee, b.Description)).ToList(),
                 // Historique de progression. La compétence part par NOM : les ids
@@ -544,6 +545,7 @@ public class LeagueExportService(
                     EstRetraite = joueurDto.EstRetraite,
                     ManqueSuivantMatch = joueurDto.ManqueSuivantMatch,
                     Haines = HaineHelpers.Joindre(joueurDto.Haines ?? []),   // #28
+                    RenvoyeLe = joueurDto.RenvoyeLe,
                     RecruteLe = DateTime.UtcNow
                 };
                 db.TeamPlayers.Add(joueur);
@@ -806,7 +808,10 @@ record JoueurExportDto(
     /// </summary>
     List<AmeliorationExportDto>? Ameliorations = null,
     // Haines gagnées (#28), ex. ["Orque"]. Optionnelles (rétrocompat).
-    List<string>? Haines = null
+    List<string>? Haines = null,
+    // Date du renvoi : distingue un renvoyé d'une retraite temporaire
+    // (EstRetraite vaut true dans les deux cas). Optionnelle (rétrocompat).
+    DateTime? RenvoyeLe = null
 );
 
 /// <summary>
