@@ -1,0 +1,81 @@
+@inject NavigationManager Nav
+
+@*
+    Carte d'un match JOUÉ (accueil « Derniers matchs joués », /matchs/joues).
+    Distincte de CarteMatch, qui porte les actions d'un match à jouer
+    (programmer, saisir, confirmer) : ici on ne fait que raconter le match.
+    Le résumé arrive tout construit du service (ResumeMatch) : la carte
+    n'agrège rien. Un clic ouvre le détail du match.
+*@
+
+<MudCard Outlined="true" Style="cursor:pointer;height:100%" @onclick="AllerAuDetail">
+    <MudCardContent Class="py-2">
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Align="Align.Center" Class="d-block">
+            @Resume.Ligue — @DisplayHelpers.RondeLabel(Resume.Ronde)@(Resume.Date is DateTime d ? $" · {DateCourte(d)}" : "")
+        </MudText>
+
+        <div class="resultat-score">
+            <span class="resultat-equipe" style="text-align:right">@Resume.Domicile.Equipe</span>
+            <MudChip T="string" Color="Color.Error" Size="Size.Small">@Resume.Domicile.Score – @Resume.Exterieur.Score</MudChip>
+            <span class="resultat-equipe">@Resume.Exterieur.Equipe</span>
+        </div>
+
+        @if (ADesActions(Resume.Domicile) || ADesActions(Resume.Exterieur))
+        {
+            <div class="resultat-actions">
+                @foreach (var cote in new[] { Resume.Domicile, Resume.Exterieur })
+                {
+                    <div>
+                        @if (cote.Marqueurs.Any())
+                        {
+                            <div title="Touchdowns">🏈 @Liste(cote.Marqueurs)</div>
+                        }
+                        @if (cote.Eliminations.Any())
+                        {
+                            <div title="Éliminations">💥 @Liste(cote.Eliminations)</div>
+                        }
+                        @foreach (var b in cote.Blessures)
+                        {
+                            <div title="Blessure">🩹 @b.Joueur — @b.Blessure</div>
+                        }
+                        @if (cote.Jpv.Any())
+                        {
+                            <div title="@DisplayHelpers.LabelMvpLong">⭐ @DisplayHelpers.LabelMvp : @string.Join(", ", cote.Jpv)</div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </MudCardContent>
+</MudCard>
+
+<style>
+    .resultat-score {
+        display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+        gap: 6px; margin: 4px 0;
+    }
+    .resultat-equipe { font-weight: 700; font-size: .875rem; overflow-wrap: anywhere; }
+    .resultat-actions {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+        font-size: .75rem; line-height: 1.35; margin-top: 4px;
+        border-top: 1px solid rgba(255,255,255,.08); padding-top: 6px;
+    }
+    .resultat-actions > div:last-child { text-align: right; }
+</style>
+
+@code {
+    [Parameter, EditorRequired] public ResumeMatch Resume { get; set; } = default!;
+
+    void AllerAuDetail() => Nav.NavigateTo($"/matchs/{Resume.MatchId}/detail");
+
+    static bool ADesActions(ResumeCote c) =>
+        c.Marqueurs.Any() || c.Eliminations.Any() || c.Blessures.Any() || c.Jpv.Any();
+
+    /// <summary>« Grishnak ×2, Kalor » : le multiplicateur seulement au-delà de 1.</summary>
+    static string Liste(IEnumerable<ActionJoueur> actions) =>
+        string.Join(", ", actions.Select(a => a.Nombre > 1 ? $"{a.Joueur} ×{a.Nombre}" : a.Joueur));
+
+    /// <summary>Date UTC stockée → « jeu. 28 nov. » en heure locale.</summary>
+    static string DateCourte(DateTime utc) =>
+        DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("ddd d MMM");
+}

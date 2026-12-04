@@ -76,6 +76,47 @@
                 </MudCard>
             </MudItem>
 
+            <!-- Derniers matchs joués : fil de l'association, toutes ligues -->
+            <MudItem xs="12">
+                <MudCard Elevation="2">
+                    <MudCardHeader>
+                        <CardHeaderContent>
+                            <MudLink Href="/matchs/joues" Color="Color.Inherit" Underline="Underline.None">
+                                <MudText Typo="Typo.h6">
+                                    <MudIcon Icon="@Icons.Material.Filled.Scoreboard" Class="mr-2" />
+                                    Derniers matchs joués
+                                </MudText>
+                            </MudLink>
+                        </CardHeaderContent>
+                        <CardHeaderActions>
+                            <MudIconButton Icon="@Icons.Material.Filled.OpenInNew"
+                                          Color="Color.Primary" Href="/matchs/joues" />
+                        </CardHeaderActions>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        @if (_derniersMatchs is null)
+                        {
+                            <MudProgressCircular Color="Color.Error" Indeterminate="true" Size="Size.Small" />
+                        }
+                        else if (!_derniersMatchs.Any())
+                        {
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">Aucun match joué pour l'instant.</MudText>
+                        }
+                        else
+                        {
+                            <MudGrid>
+                                @foreach (var resume in _derniersMatchs)
+                                {
+                                    <MudItem xs="12" sm="6" md="4">
+                                        <CarteResultat Resume="resume" />
+                                    </MudItem>
+                                }
+                            </MudGrid>
+                        }
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+
             <!-- Ligues en cours -->
             <MudItem xs="12" md="6">
                 <MudCard Elevation="2">
@@ -188,6 +229,7 @@
     List<Team>? _mesEquipes;
     List<League>? _ligues;
     List<Match>? _mesMatchs;
+    List<ResumeMatch>? _derniersMatchs;
     HashSet<int> _mesEquipeIds = [];
     string _userId = "";
 
@@ -217,6 +259,7 @@
         _userId = user.FindFirst(c => c.Type.Contains("nameidentifier"))?.Value ?? "";
         var userId = _userId;
         _mesEquipes = await TeamService.GetEquipesCoachAsync(userId);
+        _derniersMatchs = await MatchService.GetMatchsJouesAsync(take: 3);
 
         var statuts = new[] { MatchStatus.Programme, MatchStatus.AJouer, MatchStatus.FeuilleEnSaisie, MatchStatus.ValidationCompetences };
 

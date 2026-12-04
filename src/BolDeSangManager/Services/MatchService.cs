@@ -39,6 +39,74 @@ public class MatchService(
         return await GetMatchAsync(matchId);
     }
 
+    /// <summary>Statuts d'un match dont le score est confirmé par les deux coachs.</summary>
+    static readonly MatchStatus[] StatutsJoues =
+        [MatchStatus.ValidationCompetences, MatchStatus.Termine, MatchStatus.Concede];
+
+    IQueryable<Match> MatchsJoues(int? ligueId) =>
+        db.Matches.Where(m => StatutsJoues.Contains(m.Statut) && m.Feuille != null && m.Division != null
+                              && (ligueId == null || m.Division.LeagueId == ligueId));
+
+    /// <summary>
+    /// « Derniers matchs joués » : toutes ligues (ou une seule), score confirmé
+    /// par les deux coachs (l'après-match peut être en cours), du plus récent au
+    /// plus ancien (<c>DateJouee</c> = saisie de la feuille). Résumé par joueur
+    /// et par équipe : marqueurs, éliminations, blessures subies dans CE
+    /// match, JPV. Les actions à zéro sont omises.
+    /// </summary>
+    public async Task<List<ResumeMatch>> GetMatchsJouesAsync(int? ligueId = null, int skip = 0, int take = 3)
+    {
+        var matchs = await MatchsJoues(ligueId)
+            .OrderByDescending(m => m.DateJouee).ThenByDescending(m => m.Id)
+            .Skip(skip).Take(take)
+            .Include(m => m.Division!).ThenInclude(d => d.League)
+            .Include(m => m.EquipeDomicile)
+            .Include(m => m.EquipeExterieur)
+            .Include(m => m.Feuille!).ThenInclude(f => f.RecordsJoueurs).ThenInclude(r => r.TeamPlayer)
+            .AsSplitQuery()
+            .AsNoTracking()
+            .ToListAsync();
+
+        var ids = matchs.Select(m => m.Id).ToList();
+        var blessures = await db.PlayerInjuries
+            .Where(b => b.MatchId != null && ids.Contains(b.MatchId.Value))
+            .Include(b => b.TeamPlayer)
+            .AsNoTracking()
+            .ToListAsync();
+
+        return matchs.Select(m =>
+        {
+            var duMatch = blessures.Where(b => b.MatchId == m.Id).ToList();
+            ResumeCote Cote(bool domicile)
+            {
+                var equipe = domicile ? m.EquipeDomicile : m.EquipeExterieur;
+                var lignes = m.Feuille!.RecordsJoueurs
+                    .Where(r => r.EstCoteDomicile == domicile && r.TeamPlayer is not null)
+                    .OrderBy(r => r.TeamPlayer.Numero).ToList();
+                List<ActionJoueur> Actions(Func<MatchPlayerRecord, int> n) =>
+                    [.. lignes.Where(r => n(r) > 0).OrderByDescending(n).Select(r => new ActionJoueur(r.TeamPlayer.Nom, n(r)))];
+                return new ResumeCote(
+                    equipe.Id, equipe.Nom,
+                    domicile ? m.Feuille.TouchdownsDomicile : m.Feuille.TouchdownsExterieur,
+                    Actions(r => r.Touchdowns),
+                    Actions(r => r.EliminationsInfligees),
+                    [.. duMatch.Where(b => b.TeamPlayer.TeamId == equipe.Id)
+                        .OrderBy(b => b.TeamPlayer.Numero).ThenBy(b => b.Id)
+                        .Select(b => new BlessureJoueur(b.TeamPlayer.Nom, BlessureHelpers.Resume(b.Type, b.StatAffectee)))],
+                    [.. lignes.Where(r => r.EstMVP).Select(r => r.TeamPlayer.Nom)]);
+            }
+            return new ResumeMatch(m.Id, m.Division!.LeagueId, m.Division.League?.Nom ?? "", m.Ronde, m.EstPlayoff,
+                m.DateJouee, Cote(true), Cote(false));
+        }).ToList();
+    }
+
+    /// <summary>Ligues ayant au moins un match joué (filtre de <c>/matchs/joues</c>), par nom.</summary>
+    public async Task<List<(int Id, string Nom)>> GetLiguesAvecMatchsJouesAsync() =>
+        (await MatchsJoues(null)
+            .Select(m => new { m.Division!.LeagueId, m.Division.League!.Nom })
+            .Distinct().ToListAsync())
+        .OrderBy(l => l.Nom).Select(l => (l.LeagueId, l.Nom)).ToList();
+
     public async Task<Match?> GetMatchAsync(int matchId) =>
         await db.Matches
             .Include(m => m.EquipeDomicile).ThenInclude(e => e.Coach)

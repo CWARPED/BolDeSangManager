@@ -1,0 +1,103 @@
+@page "/matchs/joues"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject MatchService MatchService
+
+<PageTitle>Matchs joués — BolDeSang Manager</PageTitle>
+
+@*
+    Tous les matchs joués (score confirmé par les deux coachs), toutes ligues,
+    du plus récent au plus ancien. Filtre par ligue, chargement par paquets.
+    Même carte que la section « Derniers matchs joués » de l'accueil.
+*@
+
+<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-4" Wrap="Wrap.Wrap">
+    <MudText Typo="Typo.h5" Color="Color.Error"><b>Matchs joués</b></MudText>
+    @if (_ligues.Count > 1)
+    {
+        <div style="flex:0 1 320px">
+            <MudSelect T="int?" Value="_ligueId" ValueChanged="ChangerLigue" Placeholder="Toutes les ligues"
+                       Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true">
+                @foreach (var (id, nom) in _ligues)
+                {
+                    <MudSelectItem T="int?" Value="@((int?)id)">@nom</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+    }
+</MudStack>
+
+@if (_matchs is null)
+{
+    <MudProgressLinear Color="Color.Error" Indeterminate="true" />
+}
+else if (!_matchs.Any())
+{
+    <MudAlert Severity="Severity.Info">Aucun match joué pour l'instant.</MudAlert>
+}
+else
+{
+    <MudGrid>
+        @foreach (var resume in _matchs)
+        {
+            <MudItem xs="12" sm="6" md="4">
+                <CarteResultat Resume="resume" />
+            </MudItem>
+        }
+    </MudGrid>
+    @if (_peutEnChargerPlus)
+    {
+        <MudStack AlignItems="AlignItems.Center" Class="mt-4">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="ChargerPlus" Disabled="_chargement">
+                Voir plus
+            </MudButton>
+        </MudStack>
+    }
+}
+
+@code {
+    const int TaillePaquet = 12;
+
+    List<ResumeMatch>? _matchs;
+    List<(int Id, string Nom)> _ligues = [];
+    int? _ligueId;
+    bool _peutEnChargerPlus;
+    bool _chargement;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ligues = await MatchService.GetLiguesAvecMatchsJouesAsync();
+        await RechargerAsync();
+    }
+
+    async Task ChangerLigue(int? ligueId)
+    {
+        _ligueId = ligueId;
+        await RechargerAsync();
+    }
+
+    async Task RechargerAsync()
+    {
+        _matchs = null;
+        var paquet = await MatchService.GetMatchsJouesAsync(_ligueId, 0, TaillePaquet + 1);
+        _peutEnChargerPlus = paquet.Count > TaillePaquet;
+        _matchs = paquet.Take(TaillePaquet).ToList();
+    }
+
+    /// <summary>
+    /// Un élément de plus que le paquet est demandé : c'est lui qui dit s'il
+    /// reste quelque chose, sans requête de comptage à part.
+    /// </summary>
+    async Task ChargerPlus()
+    {
+        if (_matchs is null) return;
+        _chargement = true;
+        try
+        {
+            var paquet = await MatchService.GetMatchsJouesAsync(_ligueId, _matchs.Count, TaillePaquet + 1);
+            _peutEnChargerPlus = paquet.Count > TaillePaquet;
+            _matchs.AddRange(paquet.Take(TaillePaquet));
+        }
+        finally { _chargement = false; }
+    }
+}
