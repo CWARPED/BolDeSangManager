@@ -21,6 +21,21 @@ public static class SaisieLibreRegles
             throw new InvalidOperationException($"Trésorerie invalide : {tresorerie:N0} po.");
         return tresorerie;
     }
+
+    /// <summary>
+    /// Le joueur porte-t-il un acquis qu'une refonte du roster (suppression puis
+    /// recréation, <see cref="TeamService.ModifierEquipeAsync"/>) effacerait ?
+    /// Compétence hors poste, PSP, amélioration, caractéristique modifiée,
+    /// blessure ou haine. Même prédicat pour l'écran « Modifier » et le service.
+    /// </summary>
+    public static bool PorteDesAcquis(TeamPlayer j) =>
+        j.Competences.Any(c => !c.EstCompetenceDepart)
+        || j.PointsStarPlayer != 0
+        || j.Improvements.Count > 0
+        || j.Blessures.Count > 0
+        || j.ModMouvement != 0 || j.ModForce != 0 || j.ModAgilite != 0
+        || j.ModCapacitePasse != 0 || j.ModArmure != 0
+        || !string.IsNullOrWhiteSpace(j.Haines);
 }
 
 /// <summary>

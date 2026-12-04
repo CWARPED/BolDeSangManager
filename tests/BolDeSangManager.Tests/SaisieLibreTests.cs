@@ -131,6 +131,45 @@ public class SaisieLibreTests : IDisposable
         Assert.Equal(7, t.Joueurs.Count);
     }
 
+    /// <summary>
+    /// Signalement « Coupe » : en phase Inscription, « Modifier » refaisait le
+    /// roster (suppression puis recréation) et effaçait en silence les
+    /// compétences, PSP et blessures saisies à la main. Une équipe dont un
+    /// joueur porte un acquis ne peut plus être refaite.
+    /// </summary>
+    [Theory]
+    [InlineData("competence")]
+    [InlineData("psp")]
+    [InlineData("blessure")]
+    public async Task ModifierEquipe_SaisieLibre_JoueurAvecAcquis_RefonteRefusee_AcquisConserve(string cas)
+    {
+        var j = await JoueurLibreAsync(statut: LeagueStatus.Inscription);
+        var p = cas switch
+        {
+            "competence" => new ProgressionLibre(0, false, [j.Blocage], [], []),
+            "psp"        => Vide(psp: 6),
+            _            => new ProgressionLibre(0, false, [], [], [new(null, InjuryType.Sequelle, AffectedStat.Armure)]),
+        };
+        await using (var db = _factory.CreateContext())
+            await Libre(db).ModifierProgressionAsync(j.Id, j.Coach, p);
+        var avant = await RelireAsync(j.Id);
+        int teamId, posId;
+        await using (var db = _factory.CreateContext())
+        {
+            var tp = await db.TeamPlayers.SingleAsync(x => x.Id == j.Id);
+            (teamId, posId) = (tp.TeamId, tp.PlayerPositionId);
+        }
+
+        await using (var db = _factory.CreateContext())
+            await Assert.ThrowsAsync<InvalidOperationException>(() => Teams(db).ModifierEquipeAsync(
+                teamId, j.Coach, "Refonte", 0, new Dictionary<int, int>(), [(posId, "Grishnak", 5)]));
+
+        var apres = await RelireAsync(j.Id);
+        Assert.Equal(avant.PointsStarPlayer, apres.PointsStarPlayer);
+        Assert.Equal(avant.Competences.Count, apres.Competences.Count);
+        Assert.Equal(avant.Blessures.Count, apres.Blessures.Count);
+    }
+
     // ── Trésorerie et staff à tout moment ───────────────────────────────────
 
     private async Task<int> EquipeEnCoursAsync(bool libre, string? coachId = null)
@@ -282,9 +321,9 @@ public class SaisieLibreTests : IDisposable
     private record Joueur(int Id, string Coach, int Blocage, int Meurtre);
 
     /// <summary>Lineman (50 000 po, accès principal Générale), ligue lancée.</summary>
-    private async Task<Joueur> JoueurLibreAsync(bool libre = true)
+    private async Task<Joueur> JoueurLibreAsync(bool libre = true, LeagueStatus statut = LeagueStatus.EnCours)
     {
-        var (coach, ligueId, ttId, posId, _) = await SetupAsync(libre, LeagueStatus.EnCours);
+        var (coach, ligueId, ttId, posId, _) = await SetupAsync(libre, statut);
         await using var db = _factory.CreateContext();
         var (normal, elite) = await DataSeeder.SeedSkillsAsync(db);
         db.PlayerPositionCategoryAccesses.Add(new PlayerPositionCategoryAccess

@@ -447,9 +447,11 @@ else
             var refonte = equipe?.League is { } l && _estCoachEquipe
                 && DisplayHelpers.InscriptionOuverte(l.Statut, l.Format)
                 && (!l.SaisieLibre || l.Statut == LeagueStatus.Inscription)
-                // Équipe importée : la refonte recréerait le roster et
-                // effacerait l'acquis, elle se modifie en mode tournoi.
-                && equipe.ImporteeDeTeamId is null;
+                // Équipe importée, ou joueur déjà doté d'un acquis saisi à la
+                // main (compétence, PSP, blessure…) : la refonte recréerait le
+                // roster et l'effacerait, elle se modifie en mode tournoi.
+                && equipe.ImporteeDeTeamId is null
+                && !(l.SaisieLibre && equipe.Joueurs.Any(SaisieLibreRegles.PorteDesAcquis));
             // Sinon, en saisie libre : mode tournoi, coach ou commissaire.
             _modeTournoi = !refonte && equipe?.League is { SaisieLibre: true }
                 && (_estCoachEquipe || await Auth.PeutGererLigueAsync(_userId, equipe.LeagueId));

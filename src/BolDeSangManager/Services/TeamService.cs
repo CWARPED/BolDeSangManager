@@ -409,6 +409,8 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
         var equipe = await db.Teams
             .Include(t => t.League)
             .Include(t => t.Joueurs).ThenInclude(j => j.Competences)
+            .Include(t => t.Joueurs).ThenInclude(j => j.Blessures)
+            .Include(t => t.Joueurs).ThenInclude(j => j.Improvements)
             .Include(t => t.CoupsDePouce).ThenInclude(c => c.Inducement)
             .Include(t => t.CoupsDePouce).ThenInclude(c => c.StarPlayer)
             .FirstOrDefaultAsync(t => t.Id == teamId)
@@ -418,6 +420,12 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
             throw new InvalidOperationException("Vous n'êtes pas le coach de cette équipe.");
         if (equipe.League is null || !await RosterEncoreEditableAsync(equipe))
             throw new InvalidOperationException("Modification possible uniquement en phase Inscription.");
+        // Saisie libre : compétences, PSP, blessures… saisis à la main avant le
+        // lancement seraient effacés par la recréation du roster (signalement
+        // « Coupe »). L'équipe se modifie alors sans être refaite.
+        if (equipe.League.SaisieLibre && equipe.Joueurs.Any(SaisieLibreRegles.PorteDesAcquis))
+            throw new InvalidOperationException(
+                "Des joueurs ont déjà des compétences, PSP ou blessures : l'équipe ne peut plus être refaite, modifiez-la joueur par joueur.");
         // Refonte = suppression puis recréation du roster : elle effacerait
         // PSP, compétences et blessures d'une équipe importée.
         if (equipe.ImporteeDeTeamId is not null)
