@@ -137,6 +137,7 @@ builder.Services.AddSingleton<LeagueNotificationService>();
 builder.Services.AddScoped<LeagueService>();
 builder.Services.AddScoped<TeamService>();
 builder.Services.AddScoped<MatchService>();
+builder.Services.AddScoped<AccueilService>();
 builder.Services.AddScoped<PdfService>();
 builder.Services.AddScoped<MarkdownService>();
 builder.Services.AddScoped<CalendrierService>();

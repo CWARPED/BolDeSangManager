@@ -1,0 +1,80 @@
+@using BolDeSangManager.Helpers
+
+@*
+    Personnalisation de la page d'accueil par le membre (#27, lot 2).
+    Chaque bloc : flèches monter/descendre pour l'ordre, interrupteur pour
+    l'afficher ou le masquer. « Réinitialiser » remet la disposition par défaut
+    (appliquée seulement après Enregistrer). Peu de gestes, écran court.
+*@
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Personnaliser l'accueil</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
+            Choisissez les blocs à afficher et leur ordre.
+        </MudText>
+        <MudList T="AccueilConfigHelpers.Reglage" Dense="true">
+            @for (var i = 0; i < _reglages.Count; i++)
+            {
+                var idx = i;
+                var r = _reglages[idx];
+                <MudListItem>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Spacing="1">
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="0">
+                            <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowUp" Size="Size.Small"
+                                           Disabled="@(idx == 0)" title="Monter"
+                                           OnClick="@(() => Monter(idx))" />
+                            <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small"
+                                           Disabled="@(idx == _reglages.Count - 1)" title="Descendre"
+                                           OnClick="@(() => Descendre(idx))" />
+                            <MudText Typo="Typo.body1" Class="ml-2">@r.Nom</MudText>
+                        </MudStack>
+                        <MudSwitch T="bool" Value="r.Visible" Color="Color.Error"
+                                   ValueChanged="@(v => Basculer(idx, v))" />
+                    </MudStack>
+                </MudListItem>
+            }
+        </MudList>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Reinitialiser">Réinitialiser</MudButton>
+        <MudSpacer />
+        <MudButton OnClick="Annuler">Annuler</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="Enregistrer">Enregistrer</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Réglages actuels du membre (copiés localement pour édition).</summary>
+    [Parameter] public List<AccueilConfigHelpers.Reglage> Reglages { get; set; } = [];
+
+    private List<AccueilConfigHelpers.Reglage> _reglages = [];
+
+    protected override void OnInitialized() =>
+        _reglages = Reglages.Select(r => r with { }).ToList();
+
+    private void Monter(int i)
+    {
+        if (i <= 0) return;
+        (_reglages[i - 1], _reglages[i]) = (_reglages[i], _reglages[i - 1]);
+    }
+
+    private void Descendre(int i)
+    {
+        if (i >= _reglages.Count - 1) return;
+        (_reglages[i + 1], _reglages[i]) = (_reglages[i], _reglages[i + 1]);
+    }
+
+    private void Basculer(int i, bool visible) =>
+        _reglages[i] = _reglages[i] with { Visible = visible };
+
+    private void Reinitialiser() => _reglages = AccueilConfigHelpers.Fusionner(null);
+
+    private void Enregistrer() => MudDialog.Close(DialogResult.Ok(_reglages));
+
+    private void Annuler() => MudDialog.Cancel();
+}

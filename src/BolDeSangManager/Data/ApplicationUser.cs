@@ -32,6 +32,13 @@ public class ApplicationUser : IdentityUser
     /// </summary>
     public string? JetonCalendrier { get; set; }
 
+    /// <summary>
+    /// Personnalisation de la page d'accueil par le membre (#27, lot 2) :
+    /// JSON ordonné des blocs à afficher/masquer. Null = disposition par défaut.
+    /// Colonne portée par le compte → effacée avec lui (aucun impact RGPD/FK).
+    /// </summary>
+    public string? AccueilConfig { get; set; }
+
     public ICollection<Team> Equipes { get; set; } = [];
     public ICollection<League> LiguesCommissaireees { get; set; } = [];
 }

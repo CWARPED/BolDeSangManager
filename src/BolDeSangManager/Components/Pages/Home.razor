@@ -5,6 +5,7 @@
 @inject LeagueService LeagueService
 @inject TeamService TeamService
 @inject MatchService MatchService
+@inject AccueilService AccueilService
 @inject NavigationManager Nav
 @inject AuthenticationStateProvider AuthProvider
 @inject BolDeSangManager.Services.IAuthorizationService Auth
@@ -25,315 +26,19 @@
 
 <AuthorizeView>
     <Authorized>
+        @* Chaque membre choisit les blocs affichés et leur ordre (#27 lot 2). *@
+        <div class="d-flex justify-end mb-2">
+            <MudButton StartIcon="@Icons.Material.Filled.Tune" Variant="Variant.Text"
+                       Size="Size.Small" OnClick="PersonnaliserAccueil">
+                Personnaliser
+            </MudButton>
+        </div>
+
         <MudGrid>
-            <!-- Calendrier général des matchs (#27) : vue lecture seule de toutes
-                 les ligues, programmés + joués (avec résultat). Respecte le mode
-                 brouillard : les rencontres à venir masquées ailleurs le restent ici. -->
-            <MudItem xs="12">
-                <MudCard Elevation="2">
-                    <MudCardHeader>
-                        <CardHeaderContent>
-                            <MudText Typo="Typo.h6">
-                                <MudIcon Icon="@Icons.Material.Filled.CalendarMonth" Class="mr-2" />
-                                Calendrier
-                            </MudText>
-                        </CardHeaderContent>
-                    </MudCardHeader>
-                    <MudCardContent>
-                        @* Navigation : chevrons DE PART ET D'AUTRE du mois, sur une seule
-                           ligne (NoWrap) pour qu'ils ne s'empilent pas sur téléphone. *@
-                        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.Center"
-                                  Spacing="1" Wrap="Wrap.NoWrap" Class="mb-1">
-                            <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Size="Size.Small"
-                                           title="Mois précédent" OnClick="@(() => ChangerMoisCalendrier(-1))" />
-                            <MudText Typo="Typo.subtitle1" Align="Align.Center" Style="min-width:160px">
-                                <b>@MoisCalendrierAffiche()</b>
-                            </MudText>
-                            <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small"
-                                           title="Mois suivant" OnClick="@(() => ChangerMoisCalendrier(1))" />
-                        </MudStack>
-                        @if (_moisCalendrier != PremierDuMois(DateTime.Today))
-                        {
-                            <div class="d-flex justify-center mb-2">
-                                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="RevenirMoisCourant">
-                                    Aujourd'hui
-                                </MudButton>
-                            </div>
-                        }
-
-                        @if (_matchsCalendrier is null)
-                        {
-                            <MudProgressCircular Color="Color.Error" Indeterminate="true" Size="Size.Small" />
-                        }
-                        else
-                        {
-                            <div class="calendrier-grille">
-                                @foreach (var j in new[] { "lun", "mar", "mer", "jeu", "ven", "sam", "dim" })
-                                {
-                                    <div class="calendrier-entete">@j</div>
-                                }
-                                @foreach (var jour in CalendrierGrilleHelpers.JoursAffiches(_moisCalendrier))
-                                {
-                                    var duJour = _matchsCalendrier
-                                        .Where(m => DateCalendrier(m).Date == jour.Date)
-                                        .OrderBy(DateCalendrier).ToList();
-                                    var horsMois = jour.Month != _moisCalendrier.Month;
-                                    <div class="calendrier-case @(horsMois ? "hors-mois" : "") @(jour.Date == DateTime.Today ? "aujourdhui" : "")">
-                                        <div class="calendrier-numero" style="@(duJour.Count > 0 ? "cursor:pointer" : "")"
-                                             @onclick="@(() => OuvrirJour(jour, duJour))">@jour.Day</div>
-                                        @foreach (var m in duJour.Take(3))
-                                        {
-                                            var joue = BrouillardHelpers.EstJoue(m);
-                                            <div class="calendrier-match" @onclick="@(() => Nav.NavigateTo($"/matchs/{m.Id}/detail"))"
-                                                 title="@($"{m.EquipeDomicile?.Nom} {(joue ? $"{m.ScoreDomicile}–{m.ScoreExterieur}" : "vs")} {m.EquipeExterieur?.Nom}")">
-                                                <b>@(joue ? $"{m.ScoreDomicile ?? 0}–{m.ScoreExterieur ?? 0}" : DateCalendrier(m).ToString("HH'h'mm"))</b>
-                                                @($"{Abrege(m.EquipeDomicile?.Nom)} – {Abrege(m.EquipeExterieur?.Nom)}")
-                                            </div>
-                                        }
-                                        @if (duJour.Count > 3)
-                                        {
-                                            <div class="calendrier-plus" @onclick="@(() => OuvrirJour(jour, duJour))">
-                                                +@(duJour.Count - 3) autres
-                                            </div>
-                                        }
-                                    </div>
-                                }
-                            </div>
-
-                            @* Repli mobile : la grille 7 colonnes est masquée sous 700px (app.css),
-                               on affiche la liste du mois à la place. *@
-                            <div class="calendrier-liste-mobile">
-                                @{
-                                    var duMois = _matchsCalendrier
-                                        .Where(m => DateCalendrier(m).Month == _moisCalendrier.Month
-                                                 && DateCalendrier(m).Year == _moisCalendrier.Year)
-                                        .OrderBy(DateCalendrier).ToList();
-                                }
-                                @if (duMois.Count == 0)
-                                {
-                                    <MudText Typo="Typo.body2" Color="Color.Secondary">Aucun match ce mois-ci.</MudText>
-                                }
-                                else
-                                {
-                                    <MudList T="Match" Dense="true">
-                                        @foreach (var m in duMois)
-                                        {
-                                            var joue = BrouillardHelpers.EstJoue(m);
-                                            <MudListItem Style="cursor:pointer" OnClick="@(() => Nav.NavigateTo($"/matchs/{m.Id}/detail"))">
-                                                <MudText Typo="Typo.body2">
-                                                    <b>@DateCalendrier(m).ToString("ddd d")</b>
-                                                    @(joue
-                                                        ? $" · {m.ScoreDomicile ?? 0}–{m.ScoreExterieur ?? 0} · "
-                                                        : $" · {DateCalendrier(m):HH'h'mm} · ")
-                                                    @($"{m.EquipeDomicile?.Nom} – {m.EquipeExterieur?.Nom}")
-                                                </MudText>
-                                            </MudListItem>
-                                        }
-                                    </MudList>
-                                }
-                            </div>
-                        }
-                    </MudCardContent>
-                </MudCard>
-            </MudItem>
-
-            <!-- Mes matchs -->
-            <MudItem xs="12">
-                <MudCard Elevation="2">
-                    <MudCardHeader>
-                        <CardHeaderContent>
-                            @* Le titre est lui-même un lien vers /matchs (issue #14). Le bouton
-                               OpenInNew à droite reprend à l'identique le motif de la carte
-                               « Ligues en cours » : même affordance sur toutes les cartes de
-                               l'accueil qui mènent à un écran complet. *@
-                            <MudLink Href="/matchs" Color="Color.Inherit" Underline="Underline.None">
-                                <MudText Typo="Typo.h6">
-                                    <MudIcon Icon="@Icons.Material.Filled.SportsSoccer" Class="mr-2" />
-                                    Mes Matchs
-                                </MudText>
-                            </MudLink>
-                        </CardHeaderContent>
-                        <CardHeaderActions>
-                            <MudIconButton Icon="@Icons.Material.Filled.OpenInNew"
-                                          Color="Color.Primary" Href="/matchs" />
-                        </CardHeaderActions>
-                    </MudCardHeader>
-                    <MudCardContent>
-                        @if (_mesMatchs is null)
-                        {
-                            <MudProgressCircular Color="Color.Error" Indeterminate="true" Size="Size.Small" />
-                        }
-                        else if (!_mesMatchs.Any())
-                        {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">
-                                Aucun match à venir.
-                            </MudText>
-                        }
-                        else
-                        {
-                            <MudGrid>
-                                @foreach (var match in _mesMatchs)
-                                {
-                                    <MudItem xs="12" sm="6" md="4">
-                                        <CarteMatch Match="match"
-                                                    UserId="@_userId"
-                                                    EstCommissaire="@EstCommissaireDe(match)"
-                                                    MesEquipes="_mesEquipeIds"
-                                                    AfficherLigue="true"
-                                                    Change="Recharger" />
-                                    </MudItem>
-                                }
-                            </MudGrid>
-                        }
-                    </MudCardContent>
-                </MudCard>
-            </MudItem>
-
-            <!-- Derniers matchs joués : fil de l'association, toutes ligues -->
-            <MudItem xs="12">
-                <MudCard Elevation="2">
-                    <MudCardHeader>
-                        <CardHeaderContent>
-                            <MudLink Href="/matchs/joues" Color="Color.Inherit" Underline="Underline.None">
-                                <MudText Typo="Typo.h6">
-                                    <MudIcon Icon="@Icons.Material.Filled.Scoreboard" Class="mr-2" />
-                                    Derniers matchs joués
-                                </MudText>
-                            </MudLink>
-                        </CardHeaderContent>
-                        <CardHeaderActions>
-                            <MudIconButton Icon="@Icons.Material.Filled.OpenInNew"
-                                          Color="Color.Primary" Href="/matchs/joues" />
-                        </CardHeaderActions>
-                    </MudCardHeader>
-                    <MudCardContent>
-                        @if (_derniersMatchs is null)
-                        {
-                            <MudProgressCircular Color="Color.Error" Indeterminate="true" Size="Size.Small" />
-                        }
-                        else if (!_derniersMatchs.Any())
-                        {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">Aucun match joué pour l'instant.</MudText>
-                        }
-                        else
-                        {
-                            <MudGrid>
-                                @foreach (var resume in _derniersMatchs)
-                                {
-                                    <MudItem xs="12" sm="6" md="4">
-                                        <CarteResultat Resume="resume" />
-                                    </MudItem>
-                                }
-                            </MudGrid>
-                        }
-                    </MudCardContent>
-                </MudCard>
-            </MudItem>
-
-            <!-- Ligues en cours -->
-            <MudItem xs="12" md="6">
-                <MudCard Elevation="2">
-                    <MudCardHeader>
-                        <CardHeaderContent>
-                            @* Symétrique de « Mes Matchs » : titre cliquable + bouton à droite. *@
-                            <MudLink Href="/ligues" Color="Color.Inherit" Underline="Underline.None">
-                                <MudText Typo="Typo.h6">
-                                    <MudIcon Icon="@Icons.Material.Filled.EmojiEvents" Class="mr-2" />
-                                    Ligues en cours
-                                </MudText>
-                            </MudLink>
-                        </CardHeaderContent>
-                        <CardHeaderActions>
-                            <MudIconButton Icon="@Icons.Material.Filled.OpenInNew"
-                                          Color="Color.Primary" Href="/ligues" />
-                        </CardHeaderActions>
-                    </MudCardHeader>
-                    <MudCardContent>
-                        @if (_ligues is null)
-                        {
-                            <MudProgressCircular Color="Color.Error" Indeterminate="true" Size="Size.Small" />
-                        }
-                        else if (!_ligues.Any())
-                        {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">
-                                Aucune ligue en cours.
-                            </MudText>
-                        }
-                        else
-                        {
-                            <MudList T="League" Dense="true">
-                                @foreach (var ligue in _ligues.Take(5))
-                                {
-                                    <MudListItem OnClick="@(() => Nav.NavigateTo($"/ligues/{ligue.Id}"))">
-                                        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
-                                            <div>
-                                                <MudText Typo="Typo.body1"><b>@ligue.Nom</b></MudText>
-                                                <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                                    @ligue.Game?.Nom — @ligue.RulesVersion?.Nom
-                                                </MudText>
-                                            </div>
-                                            <MudChip T="string" Color="LeagueColor(ligue.Statut)" Size="Size.Small">
-                                                @ligue.Statut.ToString()
-                                            </MudChip>
-                                        </MudStack>
-                                    </MudListItem>
-                                }
-                            </MudList>
-                        }
-                    </MudCardContent>
-                </MudCard>
-            </MudItem>
-
-            <!-- Mes équipes -->
-            <MudItem xs="12" md="6">
-                <MudCard Elevation="2">
-                    <MudCardHeader>
-                        <CardHeaderContent>
-                            <MudText Typo="Typo.h6">
-                                <MudIcon Icon="@Icons.Material.Filled.Group" Class="mr-2" />
-                                Mes Équipes
-                            </MudText>
-                        </CardHeaderContent>
-                    </MudCardHeader>
-                    <MudCardContent>
-                        @if (_mesEquipes is null)
-                        {
-                            <MudProgressCircular Color="Color.Error" Indeterminate="true" Size="Size.Small" />
-                        }
-                        else if (!_mesEquipes.Any())
-                        {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary">
-                                Pas encore d'équipe — rejoignez une ligue pour en créer une.
-                            </MudText>
-                            <MudButton Href="/ligues" Variant="Variant.Filled"
-                                      Color="Color.Error" Class="mt-2" Size="Size.Small">
-                                Voir les ligues
-                            </MudButton>
-                        }
-                        else
-                        {
-                            <MudList T="Team" Dense="true">
-                                @foreach (var equipe in _mesEquipes)
-                                {
-                                    <MudListItem OnClick="@(() => Nav.NavigateTo($"/equipes/{equipe.Id}"))">
-                                        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
-                                            <div>
-                                                <MudText Typo="Typo.body1"><b>@equipe.Nom</b></MudText>
-                                                <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                                    @equipe.TeamType?.Nom — @equipe.League?.Nom
-                                                </MudText>
-                                            </div>
-                                            <MudChip T="string" Color="Color.Error" Size="Size.Small">
-                                                @equipe.Joueurs.Count(j => !j.EstMort && !j.EstRetraite) joueurs
-                                            </MudChip>
-                                        </MudStack>
-                                    </MudListItem>
-                                }
-                            </MudList>
-                        }
-                    </MudCardContent>
-                </MudCard>
-            </MudItem>
+            @foreach (var r in _reglagesAccueil.Where(x => x.Visible))
+            {
+                @Bloc(r.Cle)
+            }
         </MudGrid>
     </Authorized>
 </AuthorizeView>
@@ -345,6 +50,10 @@
     List<ResumeMatch>? _derniersMatchs;
     HashSet<int> _mesEquipeIds = [];
     string _userId = "";
+
+    /// <summary>Blocs de l'accueil du membre : ordre + visibilité (#27 lot 2).
+    /// Par défaut (avant chargement), disposition complète du catalogue.</summary>
+    List<AccueilConfigHelpers.Reglage> _reglagesAccueil = AccueilConfigHelpers.Fusionner(null);
 
     /// <summary>Ligues que l'utilisateur peut gérer (droits réels, pas un rôle).</summary>
     HashSet<int> _liguesGerees = [];
@@ -371,6 +80,7 @@
 
         _userId = user.FindFirst(c => c.Type.Contains("nameidentifier"))?.Value ?? "";
         var userId = _userId;
+        _reglagesAccueil = await AccueilService.GetReglagesAsync(userId);
         _mesEquipes = await TeamService.GetEquipesCoachAsync(userId);
         _derniersMatchs = await MatchService.GetMatchsJouesAsync(take: 3);
 
@@ -409,6 +119,349 @@
 
         await ChargerCalendrierAsync();
     }
+
+    // ── Personnalisation de l'accueil (#27 lot 2) ─────────────────────────────
+
+    /// <summary>Rend le bloc correspondant à une clé du catalogue (ordre et
+    /// visibilité décidés par le membre). Clé inconnue → rien.</summary>
+    RenderFragment Bloc(string cle) => cle switch
+    {
+        "calendrier" => BlocCalendrier,
+        "mesMatchs" => BlocMesMatchs,
+        "derniersMatchs" => BlocDerniersMatchs,
+        "ligues" => BlocLigues,
+        "mesEquipes" => BlocMesEquipes,
+        _ => _ => { },
+    };
+
+    async Task PersonnaliserAccueil()
+    {
+        var parametres = new DialogParameters<PersonnaliserAccueilDialog>
+        {
+            { x => x.Reglages, _reglagesAccueil },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await DialogService.ShowAsync<PersonnaliserAccueilDialog>(null, parametres, options);
+        var res = await dialog.Result;
+
+        if (res is { Canceled: false, Data: List<AccueilConfigHelpers.Reglage> nouveaux })
+        {
+            _reglagesAccueil = nouveaux;
+            await AccueilService.SauvegarderAsync(_userId, nouveaux);
+            Snackbar.Add("Accueil personnalisé.", Severity.Success);
+            StateHasChanged();
+        }
+    }
+
+    // ── Blocs de l'accueil (un RenderFragment par bloc) ───────────────────────
+
+    RenderFragment BlocCalendrier => @<MudItem xs="12">
+        @* Calendrier général des matchs (#27) : vue lecture seule de toutes les
+           ligues, programmés + joués (avec résultat). Respecte le mode brouillard :
+           les rencontres à venir masquées ailleurs le restent ici. *@
+        <MudCard Elevation="2">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6">
+                        <MudIcon Icon="@Icons.Material.Filled.CalendarMonth" Class="mr-2" />
+                        Calendrier
+                    </MudText>
+                </CardHeaderContent>
+            </MudCardHeader>
+            <MudCardContent>
+                @* Navigation : chevrons DE PART ET D'AUTRE du mois, sur une seule
+                   ligne (NoWrap) pour qu'ils ne s'empilent pas sur téléphone. *@
+                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.Center"
+                          Spacing="1" Wrap="Wrap.NoWrap" Class="mb-1">
+                    <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Size="Size.Small"
+                                   title="Mois précédent" OnClick="@(() => ChangerMoisCalendrier(-1))" />
+                    <MudText Typo="Typo.subtitle1" Align="Align.Center" Style="min-width:160px">
+                        <b>@MoisCalendrierAffiche()</b>
+                    </MudText>
+                    <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small"
+                                   title="Mois suivant" OnClick="@(() => ChangerMoisCalendrier(1))" />
+                </MudStack>
+                @if (_moisCalendrier != PremierDuMois(DateTime.Today))
+                {
+                    <div class="d-flex justify-center mb-2">
+                        <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="RevenirMoisCourant">
+                            Aujourd'hui
+                        </MudButton>
+                    </div>
+                }
+
+                @if (_matchsCalendrier is null)
+                {
+                    <MudProgressCircular Color="Color.Error" Indeterminate="true" Size="Size.Small" />
+                }
+                else
+                {
+                    <div class="calendrier-grille">
+                        @foreach (var j in new[] { "lun", "mar", "mer", "jeu", "ven", "sam", "dim" })
+                        {
+                            <div class="calendrier-entete">@j</div>
+                        }
+                        @foreach (var jour in CalendrierGrilleHelpers.JoursAffiches(_moisCalendrier))
+                        {
+                            var duJour = _matchsCalendrier
+                                .Where(m => DateCalendrier(m).Date == jour.Date)
+                                .OrderBy(DateCalendrier).ToList();
+                            var horsMois = jour.Month != _moisCalendrier.Month;
+                            <div class="calendrier-case @(horsMois ? "hors-mois" : "") @(jour.Date == DateTime.Today ? "aujourdhui" : "")">
+                                <div class="calendrier-numero" style="@(duJour.Count > 0 ? "cursor:pointer" : "")"
+                                     @onclick="@(() => OuvrirJour(jour, duJour))">@jour.Day</div>
+                                @foreach (var m in duJour.Take(3))
+                                {
+                                    var joue = BrouillardHelpers.EstJoue(m);
+                                    <div class="calendrier-match" @onclick="@(() => Nav.NavigateTo($"/matchs/{m.Id}/detail"))"
+                                         title="@($"{m.EquipeDomicile?.Nom} {(joue ? $"{m.ScoreDomicile}–{m.ScoreExterieur}" : "vs")} {m.EquipeExterieur?.Nom}")">
+                                        <b>@(joue ? $"{m.ScoreDomicile ?? 0}–{m.ScoreExterieur ?? 0}" : DateCalendrier(m).ToString("HH'h'mm"))</b>
+                                        @($"{Abrege(m.EquipeDomicile?.Nom)} – {Abrege(m.EquipeExterieur?.Nom)}")
+                                    </div>
+                                }
+                                @if (duJour.Count > 3)
+                                {
+                                    <div class="calendrier-plus" @onclick="@(() => OuvrirJour(jour, duJour))">
+                                        +@(duJour.Count - 3) autres
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    @* Repli mobile : la grille 7 colonnes est masquée sous 700px (app.css),
+                       on affiche la liste du mois à la place. *@
+                    <div class="calendrier-liste-mobile">
+                        @{
+                            var duMois = _matchsCalendrier
+                                .Where(m => DateCalendrier(m).Month == _moisCalendrier.Month
+                                         && DateCalendrier(m).Year == _moisCalendrier.Year)
+                                .OrderBy(DateCalendrier).ToList();
+                        }
+                        @if (duMois.Count == 0)
+                        {
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">Aucun match ce mois-ci.</MudText>
+                        }
+                        else
+                        {
+                            <MudList T="Match" Dense="true">
+                                @foreach (var m in duMois)
+                                {
+                                    var joue = BrouillardHelpers.EstJoue(m);
+                                    <MudListItem Style="cursor:pointer" OnClick="@(() => Nav.NavigateTo($"/matchs/{m.Id}/detail"))">
+                                        <MudText Typo="Typo.body2">
+                                            <b>@DateCalendrier(m).ToString("ddd d")</b>
+                                            @(joue
+                                                ? $" · {m.ScoreDomicile ?? 0}–{m.ScoreExterieur ?? 0} · "
+                                                : $" · {DateCalendrier(m):HH'h'mm} · ")
+                                            @($"{m.EquipeDomicile?.Nom} – {m.EquipeExterieur?.Nom}")
+                                        </MudText>
+                                    </MudListItem>
+                                }
+                            </MudList>
+                        }
+                    </div>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>;
+
+    RenderFragment BlocMesMatchs => @<MudItem xs="12">
+        <MudCard Elevation="2">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    @* Le titre est lui-même un lien vers /matchs (issue #14). Le bouton
+                       OpenInNew à droite reprend à l'identique le motif de la carte
+                       « Ligues en cours » : même affordance sur toutes les cartes de
+                       l'accueil qui mènent à un écran complet. *@
+                    <MudLink Href="/matchs" Color="Color.Inherit" Underline="Underline.None">
+                        <MudText Typo="Typo.h6">
+                            <MudIcon Icon="@Icons.Material.Filled.SportsSoccer" Class="mr-2" />
+                            Mes Matchs
+                        </MudText>
+                    </MudLink>
+                </CardHeaderContent>
+                <CardHeaderActions>
+                    <MudIconButton Icon="@Icons.Material.Filled.OpenInNew"
+                                  Color="Color.Primary" Href="/matchs" />
+                </CardHeaderActions>
+            </MudCardHeader>
+            <MudCardContent>
+                @if (_mesMatchs is null)
+                {
+                    <MudProgressCircular Color="Color.Error" Indeterminate="true" Size="Size.Small" />
+                }
+                else if (!_mesMatchs.Any())
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Aucun match à venir.
+                    </MudText>
+                }
+                else
+                {
+                    <MudGrid>
+                        @foreach (var match in _mesMatchs)
+                        {
+                            <MudItem xs="12" sm="6" md="4">
+                                <CarteMatch Match="match"
+                                            UserId="@_userId"
+                                            EstCommissaire="@EstCommissaireDe(match)"
+                                            MesEquipes="_mesEquipeIds"
+                                            AfficherLigue="true"
+                                            Change="Recharger" />
+                            </MudItem>
+                        }
+                    </MudGrid>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>;
+
+    RenderFragment BlocDerniersMatchs => @<MudItem xs="12">
+        @* Derniers matchs joués : fil de l'association, toutes ligues. *@
+        <MudCard Elevation="2">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudLink Href="/matchs/joues" Color="Color.Inherit" Underline="Underline.None">
+                        <MudText Typo="Typo.h6">
+                            <MudIcon Icon="@Icons.Material.Filled.Scoreboard" Class="mr-2" />
+                            Derniers matchs joués
+                        </MudText>
+                    </MudLink>
+                </CardHeaderContent>
+                <CardHeaderActions>
+                    <MudIconButton Icon="@Icons.Material.Filled.OpenInNew"
+                                  Color="Color.Primary" Href="/matchs/joues" />
+                </CardHeaderActions>
+            </MudCardHeader>
+            <MudCardContent>
+                @if (_derniersMatchs is null)
+                {
+                    <MudProgressCircular Color="Color.Error" Indeterminate="true" Size="Size.Small" />
+                }
+                else if (!_derniersMatchs.Any())
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">Aucun match joué pour l'instant.</MudText>
+                }
+                else
+                {
+                    <MudGrid>
+                        @foreach (var resume in _derniersMatchs)
+                        {
+                            <MudItem xs="12" sm="6" md="4">
+                                <CarteResultat Resume="resume" />
+                            </MudItem>
+                        }
+                    </MudGrid>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>;
+
+    RenderFragment BlocLigues => @<MudItem xs="12" md="6">
+        @* Ligues en cours. *@
+        <MudCard Elevation="2">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    @* Symétrique de « Mes Matchs » : titre cliquable + bouton à droite. *@
+                    <MudLink Href="/ligues" Color="Color.Inherit" Underline="Underline.None">
+                        <MudText Typo="Typo.h6">
+                            <MudIcon Icon="@Icons.Material.Filled.EmojiEvents" Class="mr-2" />
+                            Ligues en cours
+                        </MudText>
+                    </MudLink>
+                </CardHeaderContent>
+                <CardHeaderActions>
+                    <MudIconButton Icon="@Icons.Material.Filled.OpenInNew"
+                                  Color="Color.Primary" Href="/ligues" />
+                </CardHeaderActions>
+            </MudCardHeader>
+            <MudCardContent>
+                @if (_ligues is null)
+                {
+                    <MudProgressCircular Color="Color.Error" Indeterminate="true" Size="Size.Small" />
+                }
+                else if (!_ligues.Any())
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Aucune ligue en cours.
+                    </MudText>
+                }
+                else
+                {
+                    <MudList T="League" Dense="true">
+                        @foreach (var ligue in _ligues.Take(5))
+                        {
+                            <MudListItem OnClick="@(() => Nav.NavigateTo($"/ligues/{ligue.Id}"))">
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+                                    <div>
+                                        <MudText Typo="Typo.body1"><b>@ligue.Nom</b></MudText>
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                            @ligue.Game?.Nom — @ligue.RulesVersion?.Nom
+                                        </MudText>
+                                    </div>
+                                    <MudChip T="string" Color="LeagueColor(ligue.Statut)" Size="Size.Small">
+                                        @ligue.Statut.ToString()
+                                    </MudChip>
+                                </MudStack>
+                            </MudListItem>
+                        }
+                    </MudList>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>;
+
+    RenderFragment BlocMesEquipes => @<MudItem xs="12" md="6">
+        @* Mes équipes. *@
+        <MudCard Elevation="2">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6">
+                        <MudIcon Icon="@Icons.Material.Filled.Group" Class="mr-2" />
+                        Mes Équipes
+                    </MudText>
+                </CardHeaderContent>
+            </MudCardHeader>
+            <MudCardContent>
+                @if (_mesEquipes is null)
+                {
+                    <MudProgressCircular Color="Color.Error" Indeterminate="true" Size="Size.Small" />
+                }
+                else if (!_mesEquipes.Any())
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">
+                        Pas encore d'équipe — rejoignez une ligue pour en créer une.
+                    </MudText>
+                    <MudButton Href="/ligues" Variant="Variant.Filled"
+                              Color="Color.Error" Class="mt-2" Size="Size.Small">
+                        Voir les ligues
+                    </MudButton>
+                }
+                else
+                {
+                    <MudList T="Team" Dense="true">
+                        @foreach (var equipe in _mesEquipes)
+                        {
+                            <MudListItem OnClick="@(() => Nav.NavigateTo($"/equipes/{equipe.Id}"))">
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+                                    <div>
+                                        <MudText Typo="Typo.body1"><b>@equipe.Nom</b></MudText>
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                            @equipe.TeamType?.Nom — @equipe.League?.Nom
+                                        </MudText>
+                                    </div>
+                                    <MudChip T="string" Color="Color.Error" Size="Size.Small">
+                                        @equipe.Joueurs.Count(j => !j.EstMort && !j.EstRetraite) joueurs
+                                    </MudChip>
+                                </MudStack>
+                            </MudListItem>
+                        }
+                    </MudList>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>;
 
     // ── Calendrier général des matchs (#27) ───────────────────────────────────
     List<Match>? _matchsCalendrier;
