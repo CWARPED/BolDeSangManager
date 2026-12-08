@@ -47,11 +47,27 @@ public class AccesCompetencesHelpersTests
     }
 
     [Fact]
-    public void Filtrer_MasqueLesCompetencesElite()
+    public void Filtrer_ProposeLesCompetencesEliteAccessibles()
     {
+        // Les Élite ne sont plus masquées : si leur catégorie est accessible,
+        // elles sont proposées comme les autres (décision produit du 08/12/2026).
         var r = AccesCompetencesHelpers.Filtrer(Catalogue(), AccesTroisQuart());
 
-        Assert.DoesNotContain("Coup Bas", r.Select(c => c.Skill.Nom));
+        var coupBas = r.FirstOrDefault(c => c.Skill.Nom == "Coup Bas");
+        Assert.NotNull(coupBas);              // Générale accessible → proposée
+        Assert.True(coupBas!.EstPrincipale);  // Générale = accès principal
+        Assert.False(coupBas.HorsAcces);
+    }
+
+    [Fact]
+    public void Filtrer_MasqueToujoursLEliteHorsAcces()
+    {
+        // Une Élite dont la catégorie n'est PAS accessible reste cachée tant que
+        // « hors accès » n'est pas coché — c'est le filtre d'accès, pas l'Élite.
+        var catalogue = new List<Skill> { S(9, "Griffes", 3, elite: true) }; // Mutation, hors accès
+        var r = AccesCompetencesHelpers.Filtrer(catalogue, AccesTroisQuart());
+
+        Assert.Empty(r);
     }
 
     [Fact]

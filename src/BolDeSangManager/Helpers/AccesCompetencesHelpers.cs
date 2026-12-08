@@ -15,7 +15,9 @@ namespace BolDeSangManager.Helpers;
 /// Règles retenues (décidées avec David) :
 ///  • par défaut on ne propose que les catégories accessibles au poste ;
 ///  • principal / secondaire est <b>déduit</b> de l'accès, plus coché librement ;
-///  • les compétences Élite (⭐) sont masquées par défaut ;
+///  • les compétences Élite (⭐) sont proposées comme les autres dès lors que
+///    leur catégorie est accessible au poste — le ⭐ ne reste qu'un repère
+///    visuel, il ne masque plus rien ;
 ///  • une case « hors accès » réaffiche l'intégralité — garde-fou franchissable
 ///    en connaissance de cause, pour les règles maison et tirages spéciaux.
 /// </summary>
@@ -53,9 +55,6 @@ public static class AccesCompetencesHelpers
         foreach (var skill in skills)
         {
             var accessible = parCategorie.TryGetValue(skill.SkillCategoryDefId, out var estPrincipale);
-
-            // Élite : masquées tant que « hors accès » n'est pas coché.
-            if (skill.EstElite && !inclureHorsAcces) continue;
 
             if (!accessible && !inclureHorsAcces) continue;
 
