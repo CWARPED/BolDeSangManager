@@ -211,7 +211,10 @@ else
                 <MudPaper Elevation="1" Class="pa-3">
                     <MudText Typo="Typo.subtitle2" Class="mb-1"><b>@_match.EquipeDomicile?.Nom</b></MudText>
                     <MudText>TDs : <b>@_match.Feuille.TouchdownsDomicile</b></MudText>
-                    <MudText>Éliminations : <b>@_match.Feuille.EliminationsDomicile</b></MudText>
+                    @if (_match.Feuille.EliminationsDomicile > 0)
+                    {
+                        <MudText>Éliminations : <b>@_match.Feuille.EliminationsDomicile</b></MudText>
+                    }
                     <MudText>Gains : <b>@_match.Feuille.GainsDomicile.ToString("N0") po</b></MudText>
                 </MudPaper>
             </MudItem>
@@ -219,7 +222,10 @@ else
                 <MudPaper Elevation="1" Class="pa-3">
                     <MudText Typo="Typo.subtitle2" Class="mb-1"><b>@_match.EquipeExterieur?.Nom</b></MudText>
                     <MudText>TDs : <b>@_match.Feuille.TouchdownsExterieur</b></MudText>
-                    <MudText>Éliminations : <b>@_match.Feuille.EliminationsExterieur</b></MudText>
+                    @if (_match.Feuille.EliminationsExterieur > 0)
+                    {
+                        <MudText>Éliminations : <b>@_match.Feuille.EliminationsExterieur</b></MudText>
+                    }
                     <MudText>Gains : <b>@_match.Feuille.GainsExterieur.ToString("N0") po</b></MudText>
                 </MudPaper>
             </MudItem>
@@ -237,6 +243,9 @@ else
             if (!records.Any()) continue;
 
             <MudText Typo="Typo.subtitle2" Class="mt-3 mb-2"><b>@nomEquipe</b></MudText>
+
+            @* Desktop/tablette (≥ sm) : tableau détaillé complet. *@
+            <div class="d-none d-sm-block">
             <MudTable Items="@records" Dense="true" Elevation="1" Class="mb-2">
                 <HeaderContent>
                     <MudTh>#</MudTh>
@@ -282,6 +291,43 @@ else
                     </MudTd>
                 </RowTemplate>
             </MudTable>
+            </div>
+
+            @* Téléphone (< sm) : une ligne par joueur, on n'affiche QUE ce qui a
+               eu lieu — pas de colonne à 0. Un joueur sans action garde son nom. *@
+            <div class="d-sm-none mb-2">
+                @foreach (var r in records)
+                {
+                    var tokens = StatsInteressantes(r);
+                    var aBlessure = r.Blessure is not null;
+                    var aHaine = !string.IsNullOrEmpty(r.HaineCible);
+                    <div class="pa-2 mb-1" style="border-left:3px solid var(--mud-palette-primary);background:rgba(255,255,255,0.04);border-radius:4px">
+                        <MudText Typo="Typo.body2">
+                            <b>@r.TeamPlayer?.Numero. @r.TeamPlayer?.Nom</b>@(r.EstMVP ? " ⭐" : "")
+                            @if (r.PspGagnes > 0)
+                            {
+                                <span class="mud-text-secondary">· @r.PspGagnes PSP</span>
+                            }
+                        </MudText>
+                        @if (!string.IsNullOrWhiteSpace(r.TeamPlayer?.PlayerPosition?.Nom))
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">@r.TeamPlayer?.PlayerPosition?.Nom</MudText>
+                        }
+                        @if (tokens.Count > 0)
+                        {
+                            <MudText Typo="Typo.body2">@string.Join("   ·   ", tokens)</MudText>
+                        }
+                        @if (aBlessure)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">🩹 @BlessureLabel(r.Blessure, r.StatAffectee)</MudText>
+                        }
+                        @if (aHaine)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">@HaineHelpers.Libelle(r.HaineCible)</MudText>
+                        }
+                    </div>
+                }
+            </div>
         }
 
         @if (!string.IsNullOrWhiteSpace(_match.Feuille.NotesCommissaire))
@@ -780,6 +826,23 @@ else
 
     static string BlessureLabel(InjuryType? type, AffectedStat? stat) =>
         type is { } t ? BlessureHelpers.Resume(t, stat) : "—";
+
+    /// <summary>
+    /// Stats « qui comptent » d'un joueur pour l'affichage compact mobile de la
+    /// fiche résultat : on ne liste QUE les actions réellement réalisées (jamais
+    /// un 0). Le tableau complet (desktop) continue, lui, d'afficher tout.
+    /// </summary>
+    static List<string> StatsInteressantes(MatchPlayerRecord r)
+    {
+        var t = new List<string>();
+        if (r.Touchdowns > 0) t.Add($"🏈 {r.Touchdowns} TD");
+        if (r.Passes > 0) t.Add($"🎯 {r.Passes} passe{(r.Passes > 1 ? "s" : "")}");
+        if (r.Interceptions > 0) t.Add($"🧤 {r.Interceptions} int");
+        if (r.EliminationsInfligees > 0) t.Add($"💥 {r.EliminationsInfligees} élim");
+        if (r.Deviations > 0) t.Add($"↪️ {r.Deviations} dév");
+        if (r.Agressions > 0) t.Add($"🥊 {r.Agressions} agr");
+        return t;
+    }
 
     sealed class PlayerEditData
     {
