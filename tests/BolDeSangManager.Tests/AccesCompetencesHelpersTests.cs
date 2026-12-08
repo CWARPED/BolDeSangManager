@@ -71,6 +71,30 @@ public class AccesCompetencesHelpersTests
     }
 
     [Fact]
+    public void Filtrer_ExclutLesCompetencesDejaPossedees()
+    {
+        // On ne propose pas une compétence que le joueur a déjà (pas deux fois).
+        // Blocage (id 1, Générale accessible) est déjà sur le joueur → exclue,
+        // même si sa catégorie est accessible.
+        var r = AccesCompetencesHelpers.Filtrer(Catalogue(), AccesTroisQuart(),
+            dejaPossedees: new[] { 1 });
+
+        var noms = r.Select(c => c.Skill.Nom).ToList();
+        Assert.DoesNotContain("Blocage", noms);
+        Assert.Contains("Esquive", noms);   // les autres restent proposées
+    }
+
+    [Fact]
+    public void Filtrer_ExclutLesDejaPossedees_MemeEnHorsAcces()
+    {
+        var r = AccesCompetencesHelpers.Filtrer(Catalogue(), AccesTroisQuart(),
+            inclureHorsAcces: true, dejaPossedees: new[] { 4 }); // Tentacules (Mutation)
+
+        Assert.DoesNotContain("Tentacules", r.Select(c => c.Skill.Nom));
+        Assert.Equal(4, r.Count); // 5 du catalogue − 1 déjà possédée
+    }
+
+    [Fact]
     public void Filtrer_DeduitPrincipalDepuisLAcces()
     {
         var r = AccesCompetencesHelpers.Filtrer(Catalogue(), AccesTroisQuart());

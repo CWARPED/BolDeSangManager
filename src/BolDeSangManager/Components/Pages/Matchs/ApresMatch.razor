@@ -607,7 +607,8 @@ else
 
     // R7 — listes proposées, calculées hors du rendu du MudSelect
     List<AccesCompetencesHelpers.CompetenceProposee> Proposees(AmeliorationData a) =>
-        AccesCompetencesHelpers.Filtrer(_skills, a.Acces, a.HorsAcces);
+        AccesCompetencesHelpers.Filtrer(_skills, a.Acces, a.HorsAcces,
+            a.Joueur?.Competences.Select(c => c.SkillId));
 
     List<AccesCompetencesHelpers.CompetenceProposee> Principales(AmeliorationData a) =>
         Proposees(a).Where(c => !c.HorsAcces && c.EstPrincipale).ToList();

@@ -41,19 +41,28 @@ public static class AccesCompetencesHelpers
     /// Case « hors accès » cochée : on renvoie tout, y compris les Élite,
     /// en marquant ce qui sort des accès.
     /// </param>
+    /// <param name="dejaPossedees">
+    /// Ids des compétences DÉJÀ portées par le joueur : exclues dans tous les
+    /// cas (on ne prend pas deux fois la même), y compris en « hors accès ».
+    /// </param>
     public static List<CompetenceProposee> Filtrer(
         IEnumerable<Skill> skills,
         IEnumerable<PlayerPositionCategoryAccess> acces,
-        bool inclureHorsAcces = false)
+        bool inclureHorsAcces = false,
+        IEnumerable<int>? dejaPossedees = null)
     {
         var parCategorie = acces
             .GroupBy(a => a.SkillCategoryDefId)
             .ToDictionary(g => g.Key, g => g.Any(a => a.EstPrincipale));
 
+        var possedees = dejaPossedees is null ? new HashSet<int>() : new HashSet<int>(dejaPossedees);
+
         var resultat = new List<CompetenceProposee>();
 
         foreach (var skill in skills)
         {
+            if (possedees.Contains(skill.Id)) continue;   // déjà sur le joueur
+
             var accessible = parCategorie.TryGetValue(skill.SkillCategoryDefId, out var estPrincipale);
 
             if (!accessible && !inclureHorsAcces) continue;
