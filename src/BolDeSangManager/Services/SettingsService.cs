@@ -17,6 +17,28 @@ public class SettingsService(ApplicationDbContext db)
         return config?.Valeur;
     }
 
+    /// <summary>
+    /// Normalise l'URL publique de l'app pour un usage en lien ABSOLU (liens des
+    /// mails, QR codes des PDF) : ajoute le schéma <c>https://</c> s'il manque
+    /// — sans schéma, un <c>href</c> est interprété comme RELATIF par les clients
+    /// mail et ne mène nulle part — et retire le slash final. Chaîne vide si rien
+    /// n'est configuré.
+    /// </summary>
+    public static string NormaliserUrlExterne(string? valeur)
+    {
+        var v = (valeur ?? "").Trim();
+        if (v.Length == 0) return "";
+        if (!v.Contains("://")) v = "https://" + v;
+        return v.TrimEnd('/');
+    }
+
+    /// <summary>
+    /// URL publique normalisée (cf. <see cref="NormaliserUrlExterne"/>), prête à
+    /// être concaténée à un chemin pour fabriquer un lien absolu.
+    /// </summary>
+    public async Task<string> GetUrlExterneAsync() =>
+        NormaliserUrlExterne(await GetAsync(CleUrlExterne));
+
     public async Task SetAsync(string cle, string valeur)
     {
         var config = await db.AppConfigs.FirstOrDefaultAsync(c => c.Cle == cle);

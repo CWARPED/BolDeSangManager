@@ -396,7 +396,7 @@ public class MatchService(
     {
         try
         {
-            var urlBase = (await settings.GetAsync(SettingsService.CleUrlExterne) ?? "").TrimEnd('/');
+            var urlBase = await settings.GetUrlExterneAsync();
             if (string.IsNullOrEmpty(urlBase)) return;
 
             var autreCoachId = match.EquipeDomicile?.CoachId == saisiParId
@@ -436,7 +436,7 @@ public class MatchService(
     {
         try
         {
-            var urlBase = (await settings.GetAsync(SettingsService.CleUrlExterne) ?? "").TrimEnd('/');
+            var urlBase = await settings.GetUrlExterneAsync();
             if (string.IsNullOrEmpty(urlBase)) return;
 
             var dom = match.EquipeDomicile?.Nom ?? "";
@@ -490,7 +490,7 @@ public class MatchService(
     {
         try
         {
-            var urlBase = (await settings.GetAsync(SettingsService.CleUrlExterne) ?? "").TrimEnd('/');
+            var urlBase = await settings.GetUrlExterneAsync();
             if (string.IsNullOrEmpty(urlBase)) return;
 
             var dom = match.EquipeDomicile?.Nom ?? "";

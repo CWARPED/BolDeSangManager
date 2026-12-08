@@ -305,7 +305,7 @@ else
         var userId = authState.User.FindFirst(c => c.Type.Contains("nameidentifier"))?.Value ?? "";
         _userId = userId;
 
-        _urlExterne = await SettingsService.GetAsync(SettingsService.CleUrlExterne);
+        _urlExterne = await SettingsService.GetUrlExterneAsync();
 
         Team? equipeDepart = null;
         if (TeamId.HasValue)

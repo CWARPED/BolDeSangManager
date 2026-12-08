@@ -57,4 +57,38 @@ public class SettingsServiceTests : IDisposable
         var valeur = await new SettingsService(db2).GetAsync(SettingsService.CleUrlExterne);
         Assert.Equal("https://test.local", valeur);
     }
+
+    // --- Normalisation de l'URL externe (liens des mails + QR codes) ---------
+    // Régression : une URL enregistrée SANS schéma produisait un href relatif,
+    // non suivi par les clients mail (« le coach n'est pas redirigé »).
+
+    [Theory]
+    [InlineData("boldesang.cwarp.fr", "https://boldesang.cwarp.fr")]   // le cas du bug
+    [InlineData("boldesang.cwarp.fr/", "https://boldesang.cwarp.fr")]  // slash final retiré
+    [InlineData("  boldesang.cwarp.fr  ", "https://boldesang.cwarp.fr")] // espaces
+    [InlineData("https://deja.https", "https://deja.https")]           // schéma respecté
+    [InlineData("http://interne.lan", "http://interne.lan")]           // http non forcé en https
+    [InlineData("", "")]                                                 // vide = vide
+    [InlineData(null, "")]                                               // null = vide
+    public void NormaliserUrlExterne_AjouteLeSchemaSiAbsent(string? entree, string attendu)
+    {
+        Assert.Equal(attendu, SettingsService.NormaliserUrlExterne(entree));
+    }
+
+    [Fact]
+    public async Task GetUrlExterneAsync_ValeurSansSchema_RenvoieAvecHttps()
+    {
+        await using var db1 = _factory.CreateContext();
+        // Valeur écrite « à l'ancienne », sans schéma, directement en base.
+        db1.AppConfigs.Add(new BolDeSangManager.Data.Models.AppConfig
+        {
+            Cle = SettingsService.CleUrlExterne,
+            Valeur = "boldesang.cwarp.fr"
+        });
+        await db1.SaveChangesAsync();
+
+        await using var db2 = _factory.CreateContext();
+        var url = await new SettingsService(db2).GetUrlExterneAsync();
+        Assert.Equal("https://boldesang.cwarp.fr", url);
+    }
 }

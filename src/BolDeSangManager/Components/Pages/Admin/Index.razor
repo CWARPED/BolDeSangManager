@@ -331,7 +331,7 @@
         _savingUrl = true;
         try
         {
-            var url = _urlExterne.TrimEnd('/').Trim();
+            var url = SettingsService.NormaliserUrlExterne(_urlExterne);
             await SettingsService.SetAsync(SettingsService.CleUrlExterne, url);
             _urlExterne = url;
             Snackbar.Add("URL enregistrée.", Severity.Success);
