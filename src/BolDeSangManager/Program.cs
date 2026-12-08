@@ -11,8 +11,18 @@ using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 using MudBlazor.Services;
 using QuestPDF.Infrastructure;
+using System.Globalization;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// L'application n'existe qu'en français : on fige la culture fr-FR pour que les
+// dates et nombres s'affichent pareil partout — y compris dans le conteneur
+// Docker, dont la locale par défaut est anglaise (sinon « December », « Wed »).
+var cultureFr = new CultureInfo("fr-FR");
+CultureInfo.DefaultThreadCurrentCulture = cultureFr;
+CultureInfo.DefaultThreadCurrentUICulture = cultureFr;
+CultureInfo.CurrentCulture = cultureFr;
+CultureInfo.CurrentUICulture = cultureFr;
 
 // MudBlazor
 builder.Services.AddMudServices();

@@ -38,23 +38,29 @@
                                 Calendrier
                             </MudText>
                         </CardHeaderContent>
-                        <CardHeaderActions>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        @* Navigation : chevrons DE PART ET D'AUTRE du mois, sur une seule
+                           ligne (NoWrap) pour qu'ils ne s'empilent pas sur téléphone. *@
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.Center"
+                                  Spacing="1" Wrap="Wrap.NoWrap" Class="mb-1">
                             <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Size="Size.Small"
                                            title="Mois précédent" OnClick="@(() => ChangerMoisCalendrier(-1))" />
-                            <MudText Typo="Typo.subtitle1" Style="min-width:150px;text-align:center">
+                            <MudText Typo="Typo.subtitle1" Align="Align.Center" Style="min-width:160px">
                                 <b>@MoisCalendrierAffiche()</b>
                             </MudText>
                             <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small"
                                            title="Mois suivant" OnClick="@(() => ChangerMoisCalendrier(1))" />
-                            @if (_moisCalendrier != PremierDuMois(DateTime.Today))
-                            {
+                        </MudStack>
+                        @if (_moisCalendrier != PremierDuMois(DateTime.Today))
+                        {
+                            <div class="d-flex justify-center mb-2">
                                 <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="RevenirMoisCourant">
                                     Aujourd'hui
                                 </MudButton>
-                            }
-                        </CardHeaderActions>
-                    </MudCardHeader>
-                    <MudCardContent>
+                            </div>
+                        }
+
                         @if (_matchsCalendrier is null)
                         {
                             <MudProgressCircular Color="Color.Error" Indeterminate="true" Size="Size.Small" />
@@ -119,7 +125,7 @@
                                                     @(joue
                                                         ? $" · {m.ScoreDomicile ?? 0}–{m.ScoreExterieur ?? 0} · "
                                                         : $" · {DateCalendrier(m):HH'h'mm} · ")
-                                                    @($"{Abrege(m.EquipeDomicile?.Nom)} – {Abrege(m.EquipeExterieur?.Nom)}")
+                                                    @($"{m.EquipeDomicile?.Nom} – {m.EquipeExterieur?.Nom}")
                                                 </MudText>
                                             </MudListItem>
                                         }
