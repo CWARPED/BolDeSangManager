@@ -1,0 +1,82 @@
+@using BolDeSangManager.Data.Models
+@using BolDeSangManager.Helpers
+@inject NavigationManager Nav
+
+@*
+    Détail d'un jour du calendrier général (#27).
+    Ouvert au clic sur une case : liste complète des matchs du jour, sans
+    troncature, chaque ligne menant à la fiche du match. Pas d'édition —
+    le calendrier n'est qu'une vue en lecture des rencontres des ligues.
+*@
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Jour.ToString("dddd d MMMM yyyy")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (Matchs.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">Aucun match ce jour.</MudText>
+        }
+        else
+        {
+            <MudList T="Match" Dense="true">
+                @foreach (var m in Matchs.OrderBy(DateLocaleDe))
+                {
+                    var joue = BrouillardHelpers.EstJoue(m);
+                    <MudListItem Style="cursor:pointer" OnClick="@(() => Aller(m.Id))">
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Spacing="2">
+                            <MudStack Spacing="0">
+                                <MudText Typo="Typo.body2">
+                                    <b>@m.EquipeDomicile?.Nom</b>
+                                    @if (joue)
+                                    {
+                                        <span> @(m.ScoreDomicile ?? 0) – @(m.ScoreExterieur ?? 0) </span>
+                                    }
+                                    else
+                                    {
+                                        <span> vs </span>
+                                    }
+                                    <b>@m.EquipeExterieur?.Nom</b>
+                                </MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                    @m.Division?.League?.Nom
+                                    @if (!joue && !string.IsNullOrWhiteSpace(m.Lieu))
+                                    {
+                                        <span> · @m.Lieu</span>
+                                    }
+                                </MudText>
+                            </MudStack>
+                            <MudChip T="string" Size="Size.Small"
+                                     Color="@(joue ? Color.Success : Color.Primary)"
+                                     Variant="Variant.Text">
+                                @(joue ? "Joué" : DateLocaleDe(m).ToString("HH'h'mm"))
+                            </MudChip>
+                        </MudStack>
+                    </MudListItem>
+                }
+            </MudList>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Fermer">Fermer</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter] public DateTime Jour { get; set; }
+    [Parameter] public List<Match> Matchs { get; set; } = [];
+
+    static DateTime DateLocaleDe(Match m) =>
+        DateTime.SpecifyKind((m.DateJouee ?? m.DateProgrammee)!.Value, DateTimeKind.Utc).ToLocalTime();
+
+    void Aller(int matchId)
+    {
+        MudDialog.Close();
+        Nav.NavigateTo($"/matchs/{matchId}/detail");
+    }
+
+    void Fermer() => MudDialog.Cancel();
+}

@@ -1,3 +1,4 @@
+using BolDeSangManager.Helpers;
 using Xunit;
 
 namespace BolDeSangManager.Tests;
@@ -7,21 +8,13 @@ namespace BolDeSangManager.Tests;
 ///
 /// Le calcul est court mais piégeux : DayOfWeek place dimanche à 0 alors que
 /// la semaine française commence le lundi. Une erreur d'un jour décalerait
-/// tout le mois sans que rien ne plante — d'où ces tests.
+/// tout le mois sans que rien ne plante — d'où ces tests. On teste directement
+/// le helper partagé par la fiche de ligue et l'accueil.
 /// </summary>
 public class CalendrierGrilleTests
 {
-    /// <summary>
-    /// Réplique exacte de la logique de Ligues/Detail.razor (JoursAffiches).
-    /// Si l'une change, l'autre doit suivre.
-    /// </summary>
-    private static List<DateTime> JoursAffiches(DateTime mois)
-    {
-        var premier = new DateTime(mois.Year, mois.Month, 1);
-        var decalage = ((int)premier.DayOfWeek + 6) % 7;
-        var debut = premier.AddDays(-decalage);
-        return Enumerable.Range(0, 42).Select(i => debut.AddDays(i)).ToList();
-    }
+    private static List<DateTime> JoursAffiches(DateTime mois) =>
+        CalendrierGrilleHelpers.JoursAffiches(mois);
 
     [Fact]
     public void LaGrille_CommenceToujoursUnLundi()

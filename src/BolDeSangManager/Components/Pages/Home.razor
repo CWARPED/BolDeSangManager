@@ -1,12 +1,14 @@
 @page "/"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@using BolDeSangManager.Components.Pages.Matchs
 @inject LeagueService LeagueService
 @inject TeamService TeamService
 @inject MatchService MatchService
 @inject NavigationManager Nav
 @inject AuthenticationStateProvider AuthProvider
 @inject BolDeSangManager.Services.IAuthorizationService Auth
+@inject IDialogService DialogService
 @inject ISnackbar Snackbar
 
 <PageTitle>BolDeSang Manager</PageTitle>
@@ -24,6 +26,111 @@
 <AuthorizeView>
     <Authorized>
         <MudGrid>
+            <!-- Calendrier général des matchs (#27) : vue lecture seule de toutes
+                 les ligues, programmés + joués (avec résultat). Respecte le mode
+                 brouillard : les rencontres à venir masquées ailleurs le restent ici. -->
+            <MudItem xs="12">
+                <MudCard Elevation="2">
+                    <MudCardHeader>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">
+                                <MudIcon Icon="@Icons.Material.Filled.CalendarMonth" Class="mr-2" />
+                                Calendrier
+                            </MudText>
+                        </CardHeaderContent>
+                        <CardHeaderActions>
+                            <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Size="Size.Small"
+                                           title="Mois précédent" OnClick="@(() => ChangerMoisCalendrier(-1))" />
+                            <MudText Typo="Typo.subtitle1" Style="min-width:150px;text-align:center">
+                                <b>@MoisCalendrierAffiche()</b>
+                            </MudText>
+                            <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small"
+                                           title="Mois suivant" OnClick="@(() => ChangerMoisCalendrier(1))" />
+                            @if (_moisCalendrier != PremierDuMois(DateTime.Today))
+                            {
+                                <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="RevenirMoisCourant">
+                                    Aujourd'hui
+                                </MudButton>
+                            }
+                        </CardHeaderActions>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        @if (_matchsCalendrier is null)
+                        {
+                            <MudProgressCircular Color="Color.Error" Indeterminate="true" Size="Size.Small" />
+                        }
+                        else
+                        {
+                            <div class="calendrier-grille">
+                                @foreach (var j in new[] { "lun", "mar", "mer", "jeu", "ven", "sam", "dim" })
+                                {
+                                    <div class="calendrier-entete">@j</div>
+                                }
+                                @foreach (var jour in CalendrierGrilleHelpers.JoursAffiches(_moisCalendrier))
+                                {
+                                    var duJour = _matchsCalendrier
+                                        .Where(m => DateCalendrier(m).Date == jour.Date)
+                                        .OrderBy(DateCalendrier).ToList();
+                                    var horsMois = jour.Month != _moisCalendrier.Month;
+                                    <div class="calendrier-case @(horsMois ? "hors-mois" : "") @(jour.Date == DateTime.Today ? "aujourdhui" : "")">
+                                        <div class="calendrier-numero" style="@(duJour.Count > 0 ? "cursor:pointer" : "")"
+                                             @onclick="@(() => OuvrirJour(jour, duJour))">@jour.Day</div>
+                                        @foreach (var m in duJour.Take(3))
+                                        {
+                                            var joue = BrouillardHelpers.EstJoue(m);
+                                            <div class="calendrier-match" @onclick="@(() => Nav.NavigateTo($"/matchs/{m.Id}/detail"))"
+                                                 title="@($"{m.EquipeDomicile?.Nom} {(joue ? $"{m.ScoreDomicile}–{m.ScoreExterieur}" : "vs")} {m.EquipeExterieur?.Nom}")">
+                                                <b>@(joue ? $"{m.ScoreDomicile ?? 0}–{m.ScoreExterieur ?? 0}" : DateCalendrier(m).ToString("HH'h'mm"))</b>
+                                                @($"{Abrege(m.EquipeDomicile?.Nom)} – {Abrege(m.EquipeExterieur?.Nom)}")
+                                            </div>
+                                        }
+                                        @if (duJour.Count > 3)
+                                        {
+                                            <div class="calendrier-plus" @onclick="@(() => OuvrirJour(jour, duJour))">
+                                                +@(duJour.Count - 3) autres
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+
+                            @* Repli mobile : la grille 7 colonnes est masquée sous 700px (app.css),
+                               on affiche la liste du mois à la place. *@
+                            <div class="calendrier-liste-mobile">
+                                @{
+                                    var duMois = _matchsCalendrier
+                                        .Where(m => DateCalendrier(m).Month == _moisCalendrier.Month
+                                                 && DateCalendrier(m).Year == _moisCalendrier.Year)
+                                        .OrderBy(DateCalendrier).ToList();
+                                }
+                                @if (duMois.Count == 0)
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">Aucun match ce mois-ci.</MudText>
+                                }
+                                else
+                                {
+                                    <MudList T="Match" Dense="true">
+                                        @foreach (var m in duMois)
+                                        {
+                                            var joue = BrouillardHelpers.EstJoue(m);
+                                            <MudListItem Style="cursor:pointer" OnClick="@(() => Nav.NavigateTo($"/matchs/{m.Id}/detail"))">
+                                                <MudText Typo="Typo.body2">
+                                                    <b>@DateCalendrier(m).ToString("ddd d")</b>
+                                                    @(joue
+                                                        ? $" · {m.ScoreDomicile ?? 0}–{m.ScoreExterieur ?? 0} · "
+                                                        : $" · {DateCalendrier(m):HH'h'mm} · ")
+                                                    @($"{Abrege(m.EquipeDomicile?.Nom)} – {Abrege(m.EquipeExterieur?.Nom)}")
+                                                </MudText>
+                                            </MudListItem>
+                                        }
+                                    </MudList>
+                                }
+                            </div>
+                        }
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+
             <!-- Mes matchs -->
             <MudItem xs="12">
                 <MudCard Elevation="2">
@@ -293,6 +400,79 @@
         }
 
         _mesMatchs = SelectionnerPourAccueil(visibles, _userId, _mesEquipeIds);
+
+        await ChargerCalendrierAsync();
+    }
+
+    // ── Calendrier général des matchs (#27) ───────────────────────────────────
+    List<Match>? _matchsCalendrier;
+    DateTime _moisCalendrier = PremierDuMois(DateTime.Today);
+
+    static DateTime PremierDuMois(DateTime d) => new(d.Year, d.Month, 1);
+
+    /// <summary>Date à laquelle placer le match dans le calendrier : la date jouée
+    /// si le match est joué, sinon la date programmée. Stockée en UTC → heure locale.</summary>
+    static DateTime DateCalendrier(Match m) =>
+        DateTime.SpecifyKind((m.DateJouee ?? m.DateProgrammee)!.Value, DateTimeKind.Utc).ToLocalTime();
+
+    /// <summary>Nom d'équipe raccourci pour tenir dans une case du calendrier.</summary>
+    static string Abrege(string? nom) =>
+        string.IsNullOrWhiteSpace(nom) ? "?" : (nom.Length <= 12 ? nom : nom[..11] + "…");
+
+    string MoisCalendrierAffiche()
+    {
+        var s = _moisCalendrier.ToString("MMMM yyyy");
+        return string.IsNullOrEmpty(s) ? s : char.ToUpper(s[0]) + s[1..];
+    }
+
+    async Task ChangerMoisCalendrier(int delta)
+    {
+        _moisCalendrier = _moisCalendrier.AddMonths(delta);
+        await ChargerCalendrierAsync();
+    }
+
+    async Task RevenirMoisCourant()
+    {
+        _moisCalendrier = PremierDuMois(DateTime.Today);
+        await ChargerCalendrierAsync();
+    }
+
+    /// <summary>
+    /// Charge les matchs de la fenêtre affichée (toutes ligues), puis applique le
+    /// mode brouillard du point de vue de l'utilisateur : les matchs joués restent
+    /// publics, mais ses rencontres à venir masquées ailleurs ne doivent PAS
+    /// réapparaître ici (un commissaire/admin voit tout dans ses ligues).
+    /// </summary>
+    async Task ChargerCalendrierAsync()
+    {
+        _matchsCalendrier = null;
+        StateHasChanged();
+
+        var jours = CalendrierGrilleHelpers.JoursAffiches(_moisCalendrier);
+        // Fenêtre élargie d'un jour de chaque côté : bords de grille + fuseau.
+        var debut = jours[0].Date.AddDays(-1);
+        var fin = jours[^1].Date.AddDays(2);
+
+        var tous = await MatchService.GetMatchsCalendrierAsync(debut, fin);
+
+        var brouillardParLigue = (_ligues ?? []).ToDictionary(l => l.Id, l => l.ModeBrouillard);
+        _matchsCalendrier = BrouillardHelpers.FiltrerVisiblesMultiLigues(
+            tous, _mesEquipeIds, brouillardParLigue, _liguesGerees);
+
+        StateHasChanged();
+    }
+
+    async Task OuvrirJour(DateTime jour, List<Match> matchs)
+    {
+        if (matchs.Count == 0) return;
+
+        var parametres = new DialogParameters<JourCalendrierDialog>
+        {
+            { x => x.Jour, jour },
+            { x => x.Matchs, matchs },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+        await DialogService.ShowAsync<JourCalendrierDialog>(null, parametres, options);
     }
 
     /// <summary>

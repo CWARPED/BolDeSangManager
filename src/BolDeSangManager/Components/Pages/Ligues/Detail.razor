@@ -1127,13 +1127,7 @@ else
     /// les jours débordant du mois précédent et du suivant pour que chaque
     /// ligne fasse une semaine pleine, lundi en premier.
     /// </summary>
-    List<DateTime> JoursAffiches()
-    {
-        // DayOfWeek met dimanche à 0 ; on décale pour commencer le lundi
-        var decalage = ((int)_moisCourant.DayOfWeek + 6) % 7;
-        var debut = _moisCourant.AddDays(-decalage);
-        return Enumerable.Range(0, 42).Select(i => debut.AddDays(i)).ToList();
-    }
+    List<DateTime> JoursAffiches() => CalendrierGrilleHelpers.JoursAffiches(_moisCourant);
 
     /// <summary>Nom d'équipe raccourci pour tenir dans une case du calendrier.</summary>
     static string Abrege(string? nom)

@@ -400,10 +400,24 @@ h1:focus {
 .calendrier-match:hover { background: rgba(198, 40, 40, 0.45); }
 .calendrier-match b { display: block; font-size: 0.66rem; color: #ffcdd2; }
 
+/* Lien « +N autres » dans une case chargée : ouvre le détail du jour. */
+.calendrier-plus {
+    font-size: 0.64rem;
+    color: #9fa8da;
+    cursor: pointer;
+    text-decoration: underline;
+    margin-top: 1px;
+}
+
+/* Repli du calendrier général de l'accueil (#27) : sur grand écran on montre
+   la grille, la liste reste cachée ; sous 700px c'est l'inverse. */
+.calendrier-liste-mobile { display: none; }
+
 /* sur petit écran la grille devient illisible : on la masque au profit
    du tableau « Détail du mois » affiché juste en dessous */
 @media (max-width: 700px) {
     .calendrier-grille { display: none; }
+    .calendrier-liste-mobile { display: block; }
 }
 
 /* ============================================================

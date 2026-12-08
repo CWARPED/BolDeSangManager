@@ -181,6 +181,31 @@ public class MatchService(
             .ToListAsync();
 
     /// <summary>
+    /// Matchs de TOUTES les ligues ayant une date (programmée ou jouée) dans la
+    /// fenêtre demandée — alimente le calendrier général de l'accueil (#27, #1).
+    ///
+    /// Lecture seule et bornée à la fenêtre affichée (un mois + débordements) :
+    /// on ne charge jamais toute la base. Le filtrage par mode brouillard est
+    /// fait par l'appelant (BrouillardHelpers) : ici on ramène tout, matchs à
+    /// venir comme joués, puis la couche d'affichage masque ce qui doit l'être.
+    /// Les bornes sont comparées aux dates stockées (UTC) ; la fenêtre est
+    /// volontairement élargie d'un jour de chaque côté par l'appelant pour ne
+    /// perdre aucun match en bord de grille à cause du fuseau.
+    /// </summary>
+    public async Task<List<Match>> GetMatchsCalendrierAsync(DateTime debutUtc, DateTime finUtc) =>
+        await db.Matches
+            .AsNoTracking()
+            .Include(m => m.EquipeDomicile).ThenInclude(e => e.Coach)
+            .Include(m => m.EquipeExterieur).ThenInclude(e => e.Coach)
+            .Include(m => m.Division).ThenInclude(d => d!.League)
+            .Where(m =>
+                (m.DateProgrammee != null && m.DateProgrammee >= debutUtc && m.DateProgrammee < finUtc)
+             || (m.DateJouee != null && m.DateJouee >= debutUtc && m.DateJouee < finUtc))
+            .OrderBy(m => m.Ronde).ThenBy(m => m.Id)
+            .ToListAsync();
+
+
+    /// <summary>
     /// Date plancher pour programmer un match : la date du dernier match déjà
     /// programmé dans une ronde ANTÉRIEURE de la même ligue.
     ///
