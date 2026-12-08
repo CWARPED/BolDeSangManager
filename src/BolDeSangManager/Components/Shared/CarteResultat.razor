@@ -15,9 +15,15 @@
         </MudText>
 
         <div class="resultat-score">
-            <span class="resultat-equipe" style="text-align:right">@Resume.Domicile.Equipe</span>
+            <div style="text-align:right">
+                <span class="resultat-equipe">@Resume.Domicile.Equipe</span>
+                <div class="resultat-coach">@Resume.Domicile.Coach</div>
+            </div>
             <MudChip T="string" Color="Color.Error" Size="Size.Small">@Resume.Domicile.Score – @Resume.Exterieur.Score</MudChip>
-            <span class="resultat-equipe">@Resume.Exterieur.Equipe</span>
+            <div style="text-align:left">
+                <span class="resultat-equipe">@Resume.Exterieur.Equipe</span>
+                <div class="resultat-coach">@Resume.Exterieur.Coach</div>
+            </div>
         </div>
 
         @if (ADesActions(Resume.Domicile) || ADesActions(Resume.Exterieur))
@@ -55,6 +61,7 @@
         gap: 6px; margin: 4px 0;
     }
     .resultat-equipe { font-weight: 700; font-size: .875rem; overflow-wrap: anywhere; }
+    .resultat-coach { font-size: .7rem; color: #9e9e9e; line-height: 1.1; }
     .resultat-actions {
         display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
         font-size: .75rem; line-height: 1.35; margin-top: 4px;

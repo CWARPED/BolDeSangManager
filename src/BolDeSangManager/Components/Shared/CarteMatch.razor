@@ -39,6 +39,9 @@
             <MudText Typo="Typo.body2" Align="Align.Center">
                 <b>@Match.EquipeDomicile?.Nom</b>
             </MudText>
+            <MudText Typo="Typo.caption" Color="Color.Secondary" Align="Align.Center" Class="mt-n1">
+                @DisplayHelpers.NomCoach(Match.EquipeDomicile?.Coach)
+            </MudText>
 
             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
                 @if (Match.Statut == MatchStatus.Termine || Match.ScoreDomicile.HasValue)
@@ -55,6 +58,9 @@
 
             <MudText Typo="Typo.body2" Align="Align.Center">
                 <b>@Match.EquipeExterieur?.Nom</b>
+            </MudText>
+            <MudText Typo="Typo.caption" Color="Color.Secondary" Align="Align.Center" Class="mt-n1">
+                @DisplayHelpers.NomCoach(Match.EquipeExterieur?.Coach)
             </MudText>
 
             <MudChip T="string" Color="@MatchColor(Match.Statut)" Size="Size.Small">

@@ -1,0 +1,67 @@
+@* Ligne de caractéristiques d'un poste recrutable : mots-clés, stats,
+   compétences de départ et accès aux catégories. Partagé entre l'écran de
+   création d'équipe (Rejoindre) et l'après-match, pour que le coach décide
+   sans quitter l'écran. Purement présentationnel : aucun accès base, les
+   données arrivent déjà chargées sur l'entité.
+
+   OnCompetenceClick (optionnel) : si l'hôte le câble, les compétences de
+   départ deviennent cliquables (overlay de description) ; sinon texte simple. *@
+
+@if (!string.IsNullOrEmpty(Pos.MotsCles))
+{
+    <MudText Typo="Typo.caption" Style="font-style:italic; color:#9e9e9e; font-size:10px; display:block; line-height:1.2; margin-bottom:2px">
+        @string.Join(", ", Pos.MotsCles.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(k => k.Trim()))
+    </MudText>
+}
+<div style="display:grid; grid-template-columns:repeat(5,1fr); text-align:center; margin:4px 0 2px; max-width:340px">
+    <span style="font-size:10px; color:#9e9e9e">MOV</span>
+    <span style="font-size:10px; color:#9e9e9e">FOR</span>
+    <span style="font-size:10px; color:#9e9e9e">AGI</span>
+    <span style="font-size:10px; color:#9e9e9e">CP</span>
+    <span style="font-size:10px; color:#9e9e9e">ARM</span>
+    <span style="font-size:12px; font-weight:600">@Pos.Mouvement</span>
+    <span style="font-size:12px; font-weight:600">@Pos.Force</span>
+    <span style="font-size:12px; font-weight:600">@Pos.Agilite</span>
+    <span style="font-size:12px; font-weight:600">@Pos.CapacitePasse</span>
+    <span style="font-size:12px; font-weight:600">@Pos.Armure</span>
+</div>
+@{
+    var skills = Pos.CompetencesDepart.Select(c => c.Skill).Where(s => s is not null).Cast<Skill>().ToList();
+}
+@if (skills.Count > 0)
+{
+    <MudText Typo="Typo.caption" Color="Color.Primary">
+        @for (int i = 0; i < skills.Count; i++)
+        {
+            var sk = skills[i];
+            if (OnCompetenceClick.HasDelegate)
+            {
+                <span class="skill-link" @onclick="@(() => OnCompetenceClick.InvokeAsync(sk))">@sk.Nom</span>
+            }
+            else
+            {
+                <span>@sk.Nom</span>
+            }
+            @(i < skills.Count - 1 ? ", " : "")
+        }
+    </MudText>
+}
+<MudStack Row="true" Spacing="1" Class="mt-1" Style="font-size:10px">
+    @if (Pos.AccesCategories.Any(a => a.EstPrincipale))
+    {
+        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
+                 Style="height:18px; font-size:10px">P: @CategoryAccessHelpers.FormatAcces(Pos.AccesCategories.Where(a => a.EstPrincipale).Select(a => a.SkillCategoryDef))</MudChip>
+    }
+    @if (Pos.AccesCategories.Any(a => !a.EstPrincipale))
+    {
+        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Outlined"
+                 Style="height:18px; font-size:10px">S: @CategoryAccessHelpers.FormatAcces(Pos.AccesCategories.Where(a => !a.EstPrincipale).Select(a => a.SkillCategoryDef))</MudChip>
+    }
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired] public PlayerPosition Pos { get; set; } = null!;
+
+    /// <summary>Optionnel : rend les compétences de départ cliquables (overlay).</summary>
+    [Parameter] public EventCallback<Skill> OnCompetenceClick { get; set; }
+}

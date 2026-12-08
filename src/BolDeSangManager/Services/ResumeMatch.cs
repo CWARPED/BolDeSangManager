@@ -22,6 +22,7 @@ public record ResumeMatch(
 public record ResumeCote(
     int EquipeId,
     string Equipe,
+    string Coach,
     int Score,
     IReadOnlyList<ActionJoueur> Marqueurs,
     IReadOnlyList<ActionJoueur> Eliminations,

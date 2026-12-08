@@ -797,6 +797,8 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
         // en base, et une comparaison SQL par sous-chaîne ferait correspondre
         // « Trois-quart » à « Trois-quartier ».
         var postes = await db.PlayerPositions
+            .Include(p => p.CompetencesDepart).ThenInclude(pps => pps.Skill)
+            .Include(p => p.AccesCategories).ThenInclude(a => a.SkillCategoryDef)
             .Where(p => p.TeamTypeId == equipe.TeamTypeId)
             .ToListAsync();
 
@@ -1056,6 +1058,7 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
     public async Task<List<PlayerPosition>> GetPostesDisponiblesAsync(int teamTypeId) =>
         await db.PlayerPositions
             .Include(p => p.CompetencesDepart).ThenInclude(pps => pps.Skill)
+            .Include(p => p.AccesCategories).ThenInclude(a => a.SkillCategoryDef)
             .Where(p => p.TeamTypeId == teamTypeId)
             .OrderBy(p => p.Cout)
             .ToListAsync();

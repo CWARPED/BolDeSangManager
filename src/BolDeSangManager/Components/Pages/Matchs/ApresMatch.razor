@@ -139,6 +139,10 @@ else
                             <MudText Typo="Typo.caption" Color="Color.Secondary">
                                 @a.NomPoste — <b>@a.PspTotal PSP</b> disponibles
                             </MudText>
+                            @if (a.Joueur is not null)
+                            {
+                                <CaracteristiquesJoueur Joueur="a.Joueur" OnCompetenceClick="OuvrirCompetence" />
+                            }
                         </MudItem>
                         <MudItem xs="12" sm="4">
                             <MudSelect Value="a.SkillId" T="int?" Label="Compétence"
@@ -215,6 +219,7 @@ else
                                  OnClick="@(() => AjouterRecrue(pos))"
                                  title="@(insuffisant ? "Fonds insuffisants" : complet ? "Limite atteinte" : "Recruter")" />
                 </MudStack>
+                <CaracteristiquesPoste Pos="pos" OnCompetenceClick="OuvrirCompetence" />
             </MudPaper>
         }
 
@@ -275,6 +280,7 @@ else
                                      title="@(_droitGratuitEpuise ? "Recrue offerte déjà utilisée pour ce match"
                                               : completG ? "Limite du poste atteinte" : "Recruter gratuitement")" />
                     </MudStack>
+                    <CaracteristiquesPoste Pos="pos" OnCompetenceClick="OuvrirCompetence" />
                 </MudPaper>
             }
         }
@@ -384,7 +390,31 @@ else
             @(_saving ? "Validation..." : "Valider mon après-match")
         </MudButton>
     </MudStack>
-}
+
+    @* Overlay de description d'une compétence de départ (clic sur un nom
+       dans les lignes de recrutement). Tactile : fermeture au clic à côté. *@
+    @if (_competenceAffichee is { } comp)
+    {
+        <div class="skill-overlay-backdrop" @onclick="FermerCompetence">
+            <div class="skill-overlay-stop" @onclick:stopPropagation="true">
+                <MudPaper Class="skill-overlay-card" Elevation="8">
+                    <div class="skill-overlay-head">
+                        <MudText Typo="Typo.h6"><b>@comp.Nom</b></MudText>
+                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="FermerCompetence" />
+                    </div>
+                    @if (comp.EstTrait || comp.EstElite)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2">
+                            @(comp.EstTrait ? "Trait" : null)@(comp.EstTrait && comp.EstElite ? " · " : null)@(comp.EstElite ? "Élite" : null)
+                        </MudText>
+                    }
+                    <MudText Typo="Typo.body2" Class="skill-overlay-desc">@comp.Description</MudText>
+                    <MudText Typo="Typo.caption" Class="skill-overlay-hint">Touchez à côté pour fermer</MudText>
+                </MudPaper>
+            </div>
+        </div>
+    }
+    }
 
 @code {
     [Parameter] public int Id { get; set; }
@@ -394,6 +424,11 @@ else
     bool _estDomicile;
     List<Skill> _skills = [];
     List<PlayerPosition> _postesDisponibles = [];
+
+    // Overlay de description déclenché depuis les lignes de recrutement.
+    Skill? _competenceAffichee;
+    void OuvrirCompetence(Skill s) => _competenceAffichee = s;
+    void FermerCompetence() => _competenceAffichee = null;
     List<AmeliorationData> _ameliorations = [];
     List<RecrueData> _recrutesEnAttente = [];
 
@@ -498,6 +533,7 @@ else
                 TeamPlayerId = r.TeamPlayerId,
                 NomJoueur    = r.TeamPlayer!.Nom,
                 NomPoste     = r.TeamPlayer.PlayerPosition?.Nom ?? "",
+                Joueur       = r.TeamPlayer,
                 PspTotal     = r.TeamPlayer.PointsStarPlayer,
                 Acces        = r.TeamPlayer.PlayerPosition?.AccesCategories?.ToList() ?? [],
                 // Le coût proposé dépend du rang : la 6e amélioration coûte
@@ -770,6 +806,8 @@ else
         public int    TeamPlayerId { get; set; }
         public string NomJoueur   { get; set; } = "";
         public string NomPoste    { get; set; } = "";
+        /// <summary>Joueur complet (stats + compétences actuelles) pour le rappel d'état.</summary>
+        public TeamPlayer? Joueur  { get; set; }
         public int    PspTotal    { get; set; }
         public int?   SkillId     { get; set; }
         /// <summary>Déduit des accès du poste depuis R7 — plus coché à la main.</summary>

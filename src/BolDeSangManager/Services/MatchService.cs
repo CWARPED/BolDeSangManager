@@ -60,8 +60,8 @@ public class MatchService(
             .OrderByDescending(m => m.DateJouee).ThenByDescending(m => m.Id)
             .Skip(skip).Take(take)
             .Include(m => m.Division!).ThenInclude(d => d.League)
-            .Include(m => m.EquipeDomicile)
-            .Include(m => m.EquipeExterieur)
+            .Include(m => m.EquipeDomicile!).ThenInclude(e => e.Coach)
+            .Include(m => m.EquipeExterieur!).ThenInclude(e => e.Coach)
             .Include(m => m.Feuille!).ThenInclude(f => f.RecordsJoueurs).ThenInclude(r => r.TeamPlayer)
             .AsSplitQuery()
             .AsNoTracking()
@@ -86,7 +86,7 @@ public class MatchService(
                 List<ActionJoueur> Actions(Func<MatchPlayerRecord, int> n) =>
                     [.. lignes.Where(r => n(r) > 0).OrderByDescending(n).Select(r => new ActionJoueur(r.TeamPlayer.Nom, n(r)))];
                 return new ResumeCote(
-                    equipe.Id, equipe.Nom,
+                    equipe.Id, equipe.Nom, DisplayHelpers.NomCoach(equipe.Coach),
                     domicile ? m.Feuille.TouchdownsDomicile : m.Feuille.TouchdownsExterieur,
                     Actions(r => r.Touchdowns),
                     Actions(r => r.EliminationsInfligees),
@@ -117,6 +117,10 @@ public class MatchService(
             // R7 : accès de catégorie du poste, pour filtrer les compétences à l'après-match
             .Include(m => m.Feuille).ThenInclude(f => f!.RecordsJoueurs).ThenInclude(r => r.TeamPlayer)
                 .ThenInclude(p => p!.PlayerPosition).ThenInclude(pp => pp!.AccesCategories)
+            // Compétences DÉJÀ possédées par le joueur : affichées à l'après-match
+            // pour que le coach voie ce qu'il a avant de choisir une amélioration.
+            .Include(m => m.Feuille).ThenInclude(f => f!.RecordsJoueurs).ThenInclude(r => r.TeamPlayer)
+                .ThenInclude(p => p!.Competences).ThenInclude(c => c.Skill)
             // Améliorations déjà prises : elles donnent le RANG de la prochaine,
             // donc le coût en PSP proposé à l'après-match. Sans cet Include, le
             // rang vaudrait toujours 1 et le coût serait faux — sans erreur.
@@ -169,8 +173,8 @@ public class MatchService(
     /// </summary>
     public async Task<List<Match>> GetMatchsLigueAsync(int ligueId) =>
         await db.Matches
-            .Include(m => m.EquipeDomicile)
-            .Include(m => m.EquipeExterieur)
+            .Include(m => m.EquipeDomicile).ThenInclude(e => e.Coach)
+            .Include(m => m.EquipeExterieur).ThenInclude(e => e.Coach)
             .Include(m => m.Division)
             .Where(m => m.Division!.LeagueId == ligueId)
             .OrderBy(m => m.Ronde)

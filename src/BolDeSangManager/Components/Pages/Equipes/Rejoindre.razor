@@ -710,40 +710,7 @@ else
                             @count/@pos.QuantiteMax &nbsp;·&nbsp; @pos.Cout.ToString("N0") po
                         </MudText>
                     </MudStack>
-                    @if (!string.IsNullOrEmpty(pos.MotsCles))
-                    {
-                        <MudText Typo="Typo.caption" Style="font-style:italic; color:#9e9e9e; font-size:10px; display:block; line-height:1.2; margin-bottom:2px">
-                            @string.Join(", ", pos.MotsCles.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(k => k.Trim()))
-                        </MudText>
-                    }
-                    <div style="display:grid; grid-template-columns:repeat(5,1fr); text-align:center; margin:4px 0 2px">
-                        <span style="font-size:10px; color:#9e9e9e">MOV</span>
-                        <span style="font-size:10px; color:#9e9e9e">FOR</span>
-                        <span style="font-size:10px; color:#9e9e9e">AGI</span>
-                        <span style="font-size:10px; color:#9e9e9e">CP</span>
-                        <span style="font-size:10px; color:#9e9e9e">ARM</span>
-                        <span style="font-size:12px; font-weight:600">@pos.Mouvement</span>
-                        <span style="font-size:12px; font-weight:600">@pos.Force</span>
-                        <span style="font-size:12px; font-weight:600">@pos.Agilite</span>
-                        <span style="font-size:12px; font-weight:600">@pos.CapacitePasse</span>
-                        <span style="font-size:12px; font-weight:600">@pos.Armure</span>
-                    </div>
-                    @if (pos.CompetencesDepart.Any())
-                    {
-                        <MudText Typo="Typo.caption" Color="Color.Primary">@SkillSpans(pos)</MudText>
-                    }
-                    <MudStack Row="true" Spacing="1" Class="mt-1" Style="font-size:10px">
-                        @if (pos.AccesCategories.Any(a => a.EstPrincipale))
-                        {
-                            <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
-                                     Style="height:18px; font-size:10px">P: @CategoryAccessHelpers.FormatAcces(pos.AccesCategories.Where(a => a.EstPrincipale).Select(a => a.SkillCategoryDef))</MudChip>
-                        }
-                        @if (pos.AccesCategories.Any(a => !a.EstPrincipale))
-                        {
-                            <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Outlined"
-                                     Style="height:18px; font-size:10px">S: @CategoryAccessHelpers.FormatAcces(pos.AccesCategories.Where(a => !a.EstPrincipale).Select(a => a.SkillCategoryDef))</MudChip>
-                        }
-                    </MudStack>
+                    <CaracteristiquesPoste Pos="pos" OnCompetenceClick="OuvrirCompetence" />
                 </div>
                 <MudIconButton Icon="@Icons.Material.Filled.AddCircleOutline"
                                Size="Size.Small"
@@ -752,19 +719,6 @@ else
                                OnClick="@(() => AjouterJoueur(pos))" />
             </MudStack>
         </MudPaper>
-    </text>;
-
-    // Compétences de départ cliquables : ouvre l'overlay de détail (tactile, pas de hover).
-    RenderFragment<PlayerPosition> SkillSpans => pos =>
-    @<text>
-        @{
-            var skills = pos.CompetencesDepart.Select(c => c.Skill).Where(s => s is not null).Cast<Skill>().ToList();
-        }
-        @for (int i = 0; i < skills.Count; i++)
-        {
-            var sk = skills[i];
-            <span class="skill-link" @onclick="@(() => OuvrirCompetence(sk))">@sk.Nom</span>@(i < skills.Count - 1 ? ", " : "")
-        }
     </text>;
 
     void RetirerExistant(PlayerSlot slot)
