@@ -108,3 +108,15 @@ public enum AwardType
     MeilleurPasseur,     // Plus de completions+interceptions
     MeilleurCoach        // Plus de victoires / points (rattaché à ApplicationUser)
 }
+
+/// <summary>
+/// Mode d'affichage de la saisie des actions d'une feuille de match (cartes à
+/// steppers ou tableau par équipe), mémorisé par membre
+/// (<c>ApplicationUser.ModeSaisieFeuille</c>). ⚠️ Persisté en int : ne jamais
+/// réordonner, ajouter à la fin.
+/// </summary>
+public enum ModeSaisieFeuille
+{
+    Cartes  = 0,
+    Tableau = 1
+}

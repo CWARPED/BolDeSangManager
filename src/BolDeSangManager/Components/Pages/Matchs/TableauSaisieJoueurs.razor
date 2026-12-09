@@ -1,0 +1,202 @@
+@*
+    Mode « Tableau » de la saisie des actions d'une feuille de match : une
+    table par équipe, une ligne par joueur de l'effectif (morts et retraités
+    exclus), une colonne par action. Partagé par la saisie (Feuille.razor) et
+    la correction commissaire (Detail.razor).
+
+    Les lignes déjà sur la feuille (Lignes) sont les MÊMES objets que ceux des
+    cartes : basculer de mode ne perd rien. Un joueur pas encore sur la feuille
+    a une ligne « fantôme » ; dès qu'on y saisit quelque chose, elle est
+    remise à l'écran hôte (OnAjouter), qui l'ajoute à sa feuille. Une ligne
+    fantôme jamais touchée n'est donc pas enregistrée.
+*@
+
+<style>
+    .tableau-saisie-scroll { overflow-x:auto; margin-bottom:16px; border-radius:8px; background:rgba(255,255,255,0.03) }
+    .tableau-saisie { border-collapse:collapse; width:100%; font-size:0.85rem }
+    .tableau-saisie th { font-size:0.7rem; letter-spacing:0.05em; color:var(--mud-palette-text-secondary);
+                         font-weight:600; padding:6px 2px; text-align:center; white-space:nowrap }
+    .tableau-saisie td { padding:3px 2px; text-align:center; border-top:1px solid rgba(255,255,255,0.06); vertical-align:middle }
+    .tableau-saisie .col-joueur { position:sticky; left:0; z-index:1; text-align:left; padding-left:8px;
+                                  min-width:120px; max-width:150px; background:var(--mud-palette-surface) }
+    .tableau-saisie tr.sur-feuille .col-joueur { border-left:3px solid var(--mud-palette-primary) }
+    .tableau-saisie .numero { color:var(--mud-palette-text-secondary); font-size:0.75rem }
+    .tableau-saisie .poste { color:var(--mud-palette-text-secondary); font-size:0.7rem; white-space:nowrap;
+                             overflow:hidden; text-overflow:ellipsis }
+    .tableau-saisie .col-blessure { min-width:170px; text-align:left; padding-right:8px }
+    .tableau-saisie .cellule { width:44px; height:36px; text-align:center; font-size:1rem; color:inherit;
+                               background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15);
+                               border-radius:6px; color-scheme:dark; -moz-appearance:textfield }
+    .tableau-saisie .cellule::-webkit-outer-spin-button,
+    .tableau-saisie .cellule::-webkit-inner-spin-button { -webkit-appearance:none; margin:0 }
+    .tableau-saisie .cellule::placeholder { color:rgba(255,255,255,0.25) }
+    .tableau-saisie .cellule:focus, .tableau-saisie .choix:focus { outline:2px solid var(--mud-palette-error); border-color:transparent }
+    .tableau-saisie .psp-forcee { border-color:var(--mud-palette-warning); color:var(--mud-palette-warning) }
+    .tableau-saisie .choix { width:100%; height:34px; color:inherit; background:rgba(255,255,255,0.06);
+                             border:1px solid rgba(255,255,255,0.15); border-radius:6px; color-scheme:dark; padding:0 4px }
+    .tableau-saisie .choix-erreur { border-color:var(--mud-palette-error) }
+</style>
+
+<div class="tableau-saisie-scroll">
+    <table class="tableau-saisie">
+        <thead>
+            <tr>
+                <th class="col-joueur">Joueur</th>
+                <th title="Touchdowns">TD</th>
+                <th title="Passes">Pas</th>
+                <th title="Interceptions">Int</th>
+                <th title="Éliminations">Élim</th>
+                <th title="Déviations">Dév</th>
+                <th title="Agressions">Agr</th>
+                <th title="@DisplayHelpers.LabelMvpLong">@DisplayHelpers.LabelMvp</th>
+                <th title="Points Star Player">PSP</th>
+                <th class="col-blessure">Blessure</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var l in LignesAffichees())
+            {
+                var surFeuille = Lignes.Contains(l);
+                var calc = PspCalcule(l);
+                var psp = l.PspSaisie ?? calc;
+                <tr @key="l.TeamPlayerId" class="@(surFeuille ? "sur-feuille" : "")">
+                    <td class="col-joueur">
+                        <span class="numero">#@l.Numero</span> <b>@l.NomJoueur</b>
+                        @if (!string.IsNullOrEmpty(l.PositionNom))
+                        {
+                            <div class="poste">@l.PositionNom</div>
+                        }
+                    </td>
+                    @Cellule(l, l.Touchdowns,            (x, v) => x.Touchdowns = v)
+                    @Cellule(l, l.Passes,                (x, v) => x.Passes = v)
+                    @Cellule(l, l.Interceptions,         (x, v) => x.Interceptions = v)
+                    @Cellule(l, l.EliminationsInfligees, (x, v) => x.EliminationsInfligees = v)
+                    @Cellule(l, l.Deviations,            (x, v) => x.Deviations = v)
+                    @Cellule(l, l.Agressions,            (x, v) => x.Agressions = v)
+                    <td>
+                        <MudIconButton Icon="@(EstMvp(l) ? Icons.Material.Filled.Star : Icons.Material.Outlined.StarBorder)"
+                                       Color="@(EstMvp(l) ? Color.Warning : Color.Default)" Size="Size.Small"
+                                       title="@($"Désigner comme {DisplayHelpers.LabelMvpLong}")"
+                                       OnClick="@(() => BasculerMvpAsync(l))" />
+                    </td>
+                    <td>
+                        <input type="number" inputmode="numeric" min="0" max="99"
+                               class="@(psp != calc ? "cellule psp-forcee" : "cellule")"
+                               title="@(psp != calc ? $"Barème : {calc} PSP" : null)"
+                               value="@psp"
+                               @onchange="@(e => ModifierPspAsync(l, e.Value?.ToString(), calc))" />
+                    </td>
+                    <td class="col-blessure">
+                        <select class="choix" value="@(l.Blessure?.ToString() ?? "")"
+                                @onchange="@(e => ModifierBlessureAsync(l, e.Value?.ToString()))">
+                            <option value="">—</option>
+                            @foreach (var t in BlessureHelpers.TypesSaisissables)
+                            {
+                                <option value="@t.ToString()">@BlessureHelpers.LibelleMenu(t)</option>
+                            }
+                        </select>
+                        @if (l.Blessure == InjuryType.Sequelle)
+                        {
+                            <select class="@(l.StatAffectee.HasValue ? "choix mt-1" : "choix choix-erreur mt-1")"
+                                    value="@(l.StatAffectee?.ToString() ?? "")"
+                                    @onchange="@(e => l.StatAffectee = Enum.TryParse<AffectedStat>(e.Value?.ToString(), out var s) ? s : null)">
+                                <option value="">Caractéristique −1 ?</option>
+                                @foreach (var s in Enum.GetValues<AffectedStat>())
+                                {
+                                    <option value="@s.ToString()">@BlessureHelpers.LibelleStat(s)</option>
+                                }
+                            </select>
+                        }
+                        @if (BlessureHelpers.PermetHaine(l.Blessure))
+                        {
+                            <SelecteurHaine Suggestions="SuggestionsHaine" Value="@l.HaineCible"
+                                            ValueChanged="@(v => l.HaineCible = v)" Class="mt-1" />
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    /// <summary>Lignes de CE côté déjà sur la feuille (mêmes objets que les cartes).</summary>
+    [Parameter, EditorRequired] public List<LigneSaisieJoueur> Lignes { get; set; } = [];
+
+    /// <summary>Joueurs de l'équipe pas encore sur la feuille.</summary>
+    [Parameter, EditorRequired] public List<SelecteurJoueurMatch.JoueurDisponible> Disponibles { get; set; } = [];
+
+    [Parameter] public bool Domicile { get; set; }
+    [Parameter, EditorRequired] public Func<LigneSaisieJoueur, int> PspCalcule { get; set; } = _ => 0;
+    [Parameter, EditorRequired] public Func<LigneSaisieJoueur, bool> EstMvp { get; set; } = _ => false;
+    [Parameter] public EventCallback<LigneSaisieJoueur> OnBasculerMvp { get; set; }
+
+    /// <summary>Une ligne fantôme vient de recevoir une valeur : l'ajouter à la feuille.</summary>
+    [Parameter] public EventCallback<LigneSaisieJoueur> OnAjouter { get; set; }
+
+    [Parameter] public IReadOnlyList<string> SuggestionsHaine { get; set; } = [];
+
+    /// <summary>Lignes fantômes des joueurs pas encore sur la feuille, par joueur.</summary>
+    readonly Dictionary<int, LigneSaisieJoueur> _fantomes = [];
+
+    IEnumerable<LigneSaisieJoueur> LignesAffichees()
+    {
+        var presents = Lignes.Select(l => l.TeamPlayerId).ToHashSet();
+        var fantomes = Disponibles
+            .Where(d => !presents.Contains(d.Id))
+            .Select(d =>
+            {
+                if (!_fantomes.TryGetValue(d.Id, out var f))
+                    _fantomes[d.Id] = f = LigneSaisieJoueur.Depuis(d, Domicile);
+                return f;
+            });
+        return Lignes.Concat(fantomes).OrderBy(l => l.Numero).ThenBy(l => l.NomJoueur);
+    }
+
+    RenderFragment Cellule(LigneSaisieJoueur l, int valeur, Action<LigneSaisieJoueur, int> ecrire) =>
+        @<td>
+            <input type="number" inputmode="numeric" min="0" max="99" class="cellule"
+                   value="@(valeur == 0 ? "" : valeur.ToString())" placeholder="0"
+                   @onchange="@(e => ModifierAsync(l, () => ecrire(l, Lire(e.Value?.ToString()))))" />
+        </td>;
+
+    static int Lire(string? texte) =>
+        int.TryParse(texte, out var v) ? Math.Clamp(v, 0, 99) : 0;
+
+    /// <summary>Applique la saisie, puis fait entrer une ligne fantôme sur la feuille.</summary>
+    async Task ModifierAsync(LigneSaisieJoueur l, Action appliquer)
+    {
+        appliquer();
+        await PromouvoirAsync(l);
+    }
+
+    async Task PromouvoirAsync(LigneSaisieJoueur l)
+    {
+        if (Lignes.Contains(l)) return;
+        // Retirée du cache AVANT l'ajout : si le joueur est ensuite retiré de la
+        // feuille (croix d'une carte), il revient avec une ligne vierge, pas
+        // avec les valeurs qu'il avait.
+        _fantomes.Remove(l.TeamPlayerId);
+        await OnAjouter.InvokeAsync(l);
+    }
+
+    Task ModifierPspAsync(LigneSaisieJoueur l, string? texte, int calc)
+    {
+        var v = Lire(texte);
+        return ModifierAsync(l, () => l.PspSaisie = v == calc ? null : v);
+    }
+
+    Task ModifierBlessureAsync(LigneSaisieJoueur l, string? texte) =>
+        ModifierAsync(l, () =>
+        {
+            l.Blessure = Enum.TryParse<InjuryType>(texte, out var t) ? t : null;
+            if (l.Blessure != InjuryType.Sequelle) l.StatAffectee = null;
+            if (!BlessureHelpers.PermetHaine(l.Blessure)) l.HaineCible = null;
+        });
+
+    async Task BasculerMvpAsync(LigneSaisieJoueur l)
+    {
+        await PromouvoirAsync(l);
+        await OnBasculerMvp.InvokeAsync(l);
+    }
+}

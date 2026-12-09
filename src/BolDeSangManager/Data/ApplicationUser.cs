@@ -1,3 +1,4 @@
+using BolDeSangManager.Data.Enums;
 using BolDeSangManager.Data.Models;
 using Microsoft.AspNetCore.Identity;
 
@@ -38,6 +39,14 @@ public class ApplicationUser : IdentityUser
     /// Colonne portée par le compte → effacée avec lui (aucun impact RGPD/FK).
     /// </summary>
     public string? AccueilConfig { get; set; }
+
+    /// <summary>
+    /// Dernier mode de saisie des actions choisi sur une feuille de match
+    /// (cartes ou tableau), rouvert tel quel à la feuille suivante — saisie ET
+    /// correction. Null = jamais choisi → cartes. Porté par le compte : suit le
+    /// membre du téléphone au PC.
+    /// </summary>
+    public ModeSaisieFeuille? ModeSaisieFeuille { get; set; }
 
     public ICollection<Team> Equipes { get; set; } = [];
     public ICollection<League> LiguesCommissaireees { get; set; } = [];

@@ -1,0 +1,41 @@
+@*
+    Bascule Cartes / Tableau de la saisie des actions d'une feuille de match
+    (saisie et correction). Les deux modes travaillent sur les mêmes lignes :
+    changer de mode ne perd rien. Le dernier mode choisi est mémorisé sur le
+    compte du membre et rouvert à la feuille suivante.
+*@
+@inject PreferencesMembreService Preferences
+@inject AuthenticationStateProvider AuthProvider
+
+<MudButtonGroup Variant="Variant.Outlined" Size="Size.Small" Color="Color.Error" Class="mb-3">
+    <MudButton StartIcon="@Icons.Material.Filled.ViewAgenda"
+               Variant="@(Mode == ModeSaisieFeuille.Cartes ? Variant.Filled : Variant.Outlined)"
+               OnClick="@(() => ChoisirAsync(ModeSaisieFeuille.Cartes))">Cartes</MudButton>
+    <MudButton StartIcon="@Icons.Material.Filled.TableRows"
+               Variant="@(Mode == ModeSaisieFeuille.Tableau ? Variant.Filled : Variant.Outlined)"
+               OnClick="@(() => ChoisirAsync(ModeSaisieFeuille.Tableau))">Tableau</MudButton>
+</MudButtonGroup>
+
+@code {
+    [Parameter] public ModeSaisieFeuille Mode { get; set; }
+    [Parameter] public EventCallback<ModeSaisieFeuille> ModeChanged { get; set; }
+
+    string _userId = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthProvider.GetAuthenticationStateAsync();
+        _userId = auth.User.FindFirst(c => c.Type.Contains("nameidentifier"))?.Value ?? "";
+        if (_userId == "") return;
+
+        var memorise = await Preferences.GetModeSaisieFeuilleAsync(_userId);
+        if (memorise != Mode) await ModeChanged.InvokeAsync(memorise);
+    }
+
+    async Task ChoisirAsync(ModeSaisieFeuille m)
+    {
+        if (m == Mode) return;
+        await ModeChanged.InvokeAsync(m);
+        if (_userId != "") await Preferences.SetModeSaisieFeuilleAsync(_userId, m);
+    }
+}
