@@ -493,22 +493,16 @@ else
     }
 
     /// <summary>
-    /// Un seul JPV par équipe. Une PSP tapée à la main reçoit (ou rend) le bonus
-    /// JPV quand l'étoile arrive ou part : sinon elle resterait figée.
+    /// Bascule le JPV d'UN joueur, sans toucher aux autres : plusieurs JPV par
+    /// équipe sont permis (demande de l'association). Une PSP tapée à la main
+    /// reçoit (ou rend) le bonus JPV quand l'étoile arrive ou part : sinon elle
+    /// resterait figée. <paramref name="equipe"/> n'est plus lu, gardé pour les
+    /// appelants.
     /// </summary>
     void ToggleMvp(List<LigneSaisieJoueur> equipe, LigneSaisieJoueur r)
     {
-        bool val = !r.EstMVP;
-        foreach (var x in equipe.Where(x => x.EstMVP))
-        {
-            x.PspSaisie = _bareme.AjusterSaisiePourJpv(x.PspSaisie, devientJpv: false);
-            x.EstMVP = false;
-        }
-        if (val)
-        {
-            r.PspSaisie = _bareme.AjusterSaisiePourJpv(r.PspSaisie, devientJpv: true);
-            r.EstMVP = true;
-        }
+        r.EstMVP = !r.EstMVP;
+        r.PspSaisie = _bareme.AjusterSaisiePourJpv(r.PspSaisie, devientJpv: r.EstMVP);
     }
 
     // ─── Helpers de rendu ─────────────────────────────────────────────────────

@@ -17,10 +17,7 @@ public sealed class LigneSaisieJoueur
     public string        PositionNom           { get; set; } = "";
     public bool          EstCoteDomicile       { get; set; }
 
-    /// <summary>
-    /// JPV. Seule la saisie l'utilise : la correction suit le JPV par
-    /// identifiant de joueur (<c>_mvpDomId</c> / <c>_mvpExtId</c>).
-    /// </summary>
+    /// <summary>JPV. Plusieurs joueurs d'une même équipe peuvent l'être.</summary>
     public bool          EstMVP                { get; set; }
 
     public int           Touchdowns            { get; set; }

@@ -423,8 +423,6 @@ else
 
     List<LigneSaisieJoueur> _editDomicile = [];
     List<LigneSaisieJoueur> _editExterieur = [];
-    int? _mvpDomId;
-    int? _mvpExtId;
     /// <summary>Auteur d'une correction, pour la trace dans les logs du serveur.</summary>
     string _userId = "";
     /// <summary>
@@ -556,8 +554,6 @@ else
             .OrderBy(r => r.TeamPlayer?.Numero ?? 0)
             .Select(ToEditData).ToList();
 
-        _mvpDomId = records.FirstOrDefault(r =>  r.EstCoteDomicile && r.EstMVP)?.TeamPlayerId;
-        _mvpExtId = records.FirstOrDefault(r => !r.EstCoteDomicile && r.EstMVP)?.TeamPlayerId;
         _editGainsDom = _match.Feuille.GainsDomicile;
         _editGainsExt = _match.Feuille.GainsExterieur;
         _editVarFansDom = _match.Feuille.VariationFansDomicile;
@@ -603,6 +599,7 @@ else
         NomJoueur             = r.TeamPlayer?.Nom ?? "",
         PositionNom           = r.TeamPlayer?.PlayerPosition?.Nom ?? "",
         EstCoteDomicile       = r.EstCoteDomicile,
+        EstMVP                = r.EstMVP,
         Touchdowns            = r.Touchdowns,
         Passes                = r.Passes,
         Interceptions         = r.Interceptions,
@@ -757,28 +754,17 @@ else
             </div>
         </div>;
 
-    bool EstMvp(LigneSaisieJoueur r, bool domicile) =>
-        r.TeamPlayerId == (domicile ? _mvpDomId : _mvpExtId);
+    bool EstMvp(LigneSaisieJoueur r, bool domicile) => r.EstMVP;
 
     /// <summary>
-    /// Un seul JPV par équipe : re-cliquer sur le même le retire. Une PSP tapée
-    /// à la main (ou figée à l'ouverture parce qu'elle diverge du barème) reçoit
-    /// ou rend le bonus JPV quand l'étoile arrive ou part.
+    /// Bascule le JPV d'UN joueur, sans toucher aux autres : plusieurs JPV par
+    /// équipe sont permis. Une PSP tapée à la main (ou figée à l'ouverture parce
+    /// qu'elle diverge du barème) reçoit ou rend le bonus JPV avec l'étoile.
     /// </summary>
     void BasculerMvp(LigneSaisieJoueur r, bool domicile)
     {
-        var liste    = domicile ? _editDomicile : _editExterieur;
-        var ancienId = domicile ? _mvpDomId : _mvpExtId;
-        var ancien   = liste.FirstOrDefault(x => x.TeamPlayerId == ancienId);
-        if (ancien is not null)
-            ancien.PspSaisie = _baremeXp.AjusterSaisiePourJpv(ancien.PspSaisie, devientJpv: false);
-
-        int? nouveauId = ancienId == r.TeamPlayerId ? null : r.TeamPlayerId;
-        if (nouveauId is not null)
-            r.PspSaisie = _baremeXp.AjusterSaisiePourJpv(r.PspSaisie, devientJpv: true);
-
-        if (domicile) _mvpDomId = nouveauId;
-        else          _mvpExtId = nouveauId;
+        r.EstMVP = !r.EstMVP;
+        r.PspSaisie = _baremeXp.AjusterSaisiePourJpv(r.PspSaisie, devientJpv: r.EstMVP);
     }
 
     void AjouterDomicile(SelecteurJoueurMatch.JoueurDisponible p)  => AjouterLigne(LigneSaisieJoueur.Depuis(p, true));
@@ -809,13 +795,11 @@ else
         if (r.EstCoteDomicile)
         {
             _editDomicile.Remove(r);
-            if (_mvpDomId == r.TeamPlayerId) _mvpDomId = null;
             _dispoDomicile = [.. _dispoDomicile.Append(joueur).OrderBy(p => p.Numero)];
         }
         else
         {
             _editExterieur.Remove(r);
-            if (_mvpExtId == r.TeamPlayerId) _mvpExtId = null;
             _dispoExterieur = [.. _dispoExterieur.Append(joueur).OrderBy(p => p.Numero)];
         }
     }
@@ -851,8 +835,7 @@ else
                 Deviations            = r.Deviations,
                 Agressions            = r.Agressions,
                 PspGagnes             = PspDe(r),
-                EstMVP                = ( r.EstCoteDomicile && r.TeamPlayerId == _mvpDomId)
-                                     || (!r.EstCoteDomicile && r.TeamPlayerId == _mvpExtId),
+                EstMVP                = r.EstMVP,
                 Blessure     = r.Blessure,
                 StatAffectee = r.Blessure == InjuryType.Sequelle ? r.StatAffectee : null,
                 HaineCible   = BlessureHelpers.PermetHaine(r.Blessure) ? r.HaineCible : null,
