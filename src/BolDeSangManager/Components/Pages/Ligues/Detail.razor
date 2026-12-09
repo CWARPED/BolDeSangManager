@@ -39,6 +39,12 @@ else
                 <MudChip T="string" Color="Color.Warning" Variant="Variant.Outlined"
                          title="Pas de budget ni de limites : chaque coach tient lui-même son équipe.">Saisie libre</MudChip>
             }
+            @if (DisplayHelpers.EquipesFigees(_ligue))
+            {
+                <MudChip T="string" Color="Color.Secondary" Variant="Variant.Outlined"
+                         Icon="@Icons.Material.Filled.Autorenew"
+                         title="Les équipes ne changent pas : ni PSP, ni gains, ni blessures, pas d'après-match.">Résurrection</MudChip>
+            }
             @* Bascule vue coach / vue commissaire. Visible DANS LES DEUX
                positions — la masquer en vue coach enfermerait l'utilisateur
                sans retour possible. Purement cosmétique : le serveur revérifie
@@ -50,103 +56,6 @@ else
                            ThumbIcon="@(_vueCommissaire ? Icons.Material.Filled.Shield : Icons.Material.Filled.Person)"
                            ThumbIconColor="Color.Surface"
                            Label="@(_vueCommissaire ? "Vue commissaire" : "Vue coach")" />
-            }
-            @if (_estCommissaire)
-            {
-                @if (_ligue.Statut == LeagueStatus.Creation)
-                {
-                    <MudButton Variant="Variant.Outlined" Color="Color.Info" Size="Size.Small"
-                              OnClick="OuvrirInscriptions">
-                        Ouvrir les inscriptions
-                    </MudButton>
-                }
-                @if (_ligue.Statut == LeagueStatus.Inscription && _ligue.Equipes.Count >= 2)
-                {
-                    <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small"
-                              OnClick="LancerSaison">
-                        @(DisplayHelpers.SansCalendrier(_ligue.Format) ? "Ouvrir la ligue" : "Lancer la saison")
-                    </MudButton>
-                }
-                @* Paramètres de la ligue : nom, format, barème de PSP, et — tant
-                   qu'aucune équipe n'est inscrite — jeu, version des règles,
-                   budget et staff. Le staff n'a plus d'écran dédié : il est
-                   réglé depuis ce même formulaire. *@
-                @if (_peutGererLigue && DisplayHelpers.ParametresLigueEditables(_ligue.Statut))
-                {
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                               StartIcon="@Icons.Material.Filled.Settings"
-                               Href="@($"/ligues/{Id}/modifier")">
-                        Modifier la ligue
-                    </MudButton>
-                }
-                @if (DisplayHelpers.CalendrierEditable(_ligue.Statut, _ligue.Format))
-                {
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                              StartIcon="@Icons.Material.Filled.EditCalendar"
-                              OnClick="@(() => Nav.NavigateTo($"/ligues/{Id}/calendrier"))">
-                        @(_ligue.Statut < LeagueStatus.EnCours ? "Préparer le calendrier" : "Composer le calendrier")
-                    </MudButton>
-                }
-                @* Phase de repos en cours : chaque coach concerné doit pouvoir
-                   valider son après-match sans match. Ce bloc est HORS du test
-                   commissaire (voir plus bas) : il s'adresse aux coaches. *@
-                @* — bloc déplacé hors de @if (_estCommissaire) — *@
-                @* Phase de repos : entre saison régulière et play-offs, chaque
-                   équipe fait un après-match sans avoir joué (progression,
-                   recrutement) et les « rate le prochain match » sont levés.
-                   Le service existait sans aucun écran pour le déclencher. *@
-                @if (_ligue.Statut == LeagueStatus.EnCours
-                     && DisplayHelpers.AvecPlayoffs(_ligue.Format))
-                {
-                    <MudButton Variant="Variant.Outlined" Color="Color.Info" Size="Size.Small"
-                               StartIcon="@Icons.Material.Filled.Bedtime"
-                               OnClick="LancerPhaseDeRepos">
-                        Phase de repos
-                    </MudButton>
-                }
-                @* Le service accepte EnCours ET PhaseDeRepos : sans ce second cas,
-                   une ligue passée en phase de repos n'aurait plus aucun bouton
-                   pour lancer ses play-offs — impasse. *@
-                @if (_ligue.Statut is LeagueStatus.EnCours or LeagueStatus.PhaseDeRepos
-                     && DisplayHelpers.AvecPlayoffs(_ligue.Format))
-                {
-                    <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small"
-                              OnClick="LancerPlayoffs">
-                        Générer les play-offs
-                    </MudButton>
-                }
-                @if (_ligue.Statut == LeagueStatus.PlayOffs
-                     || (DisplayHelpers.SansCalendrier(_ligue.Format) && _ligue.Statut == LeagueStatus.EnCours))
-                {
-                    <MudButton Variant="Variant.Filled" Color="Color.Default" Size="Size.Small"
-                              OnClick="TerminerLigue">
-                        Clôturer la ligue
-                    </MudButton>
-                }
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
-                           StartIcon="@Icons.Material.Filled.Scoreboard"
-                           OnClick="OuvrirBaremePoints">
-                    Barème du classement
-                </MudButton>
-                @* Bouton et NON interrupteur : un second MudSwitch dans cette
-                   barre se confondait avec la bascule vue coach / vue commissaire
-                   juste à côté, alors que les deux n'ont rien à voir — celle-là
-                   ne change que MON affichage, celui-ci est un réglage de ligue
-                   qui s'applique à TOUS les coaches.
-                   ⚠️ title HTML et non MudTooltip : ce dernier casse le circuit
-                   Blazor en InteractiveServer. *@
-                @if (!DisplayHelpers.SansCalendrier(_ligue.Format))
-                {
-                    <MudButton Variant="@(_ligue.ModeBrouillard ? Variant.Filled : Variant.Outlined)"
-                               Color="Color.Error" Size="Size.Small"
-                               StartIcon="@(_ligue.ModeBrouillard ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
-                               OnClick="@(() => BasculerBrouillard(!_ligue.ModeBrouillard))"
-                               title="@(_ligue.ModeBrouillard
-                                        ? "Actuellement ACTIF : les coaches ne voient que leur prochain match et les matchs déjà joués. Cliquez pour désactiver."
-                                        : "Actuellement inactif : tout le calendrier est visible des coaches. Cliquez pour activer.")">
-                        @(_ligue.ModeBrouillard ? "Brouillard actif" : "Brouillard")
-                    </MudButton>
-                }
             }
             @* Phase de repos : accessible aux COACHES, donc hors du bloc
                commissaire ci-dessus. Sans ce lien, l'écran de phase de repos
@@ -172,7 +81,208 @@ else
         </MudStack>
     </MudStack>
 
-    @if (_ligue is not null)
+    @* Outils commissaire : un seul panneau repliable plutôt qu'une rangée de
+       boutons qui s'allongeait à chaque réglage. Replié, il garde visibles
+       l'état des modes (puces) et la PROCHAINE étape de la ligue, pour ne pas
+       ajouter de geste au déroulé normal. *@
+    @if (_estCommissaire)
+    {
+        <style>
+            .outils-comm { border-radius:14px; margin-bottom:16px; overflow:hidden;
+                           background:linear-gradient(135deg, rgba(244,67,54,0.10), rgba(255,255,255,0.03) 55%);
+                           border:1px solid rgba(244,67,54,0.25); box-shadow:0 2px 10px rgba(0,0,0,0.25) }
+            .outils-entete { display:flex; align-items:center; gap:12px; padding:10px 12px; cursor:pointer; user-select:none }
+            .outils-badge { width:36px; height:36px; border-radius:50%; flex:none; display:flex; align-items:center;
+                            justify-content:center; background:var(--mud-palette-error); color:#fff;
+                            box-shadow:0 0 0 4px rgba(244,67,54,0.18) }
+            .outils-titre { flex:1; min-width:0 }
+            .outils-titre b { display:block; font-size:0.95rem }
+            .outils-puces { display:flex; flex-wrap:wrap; gap:4px; margin-top:2px }
+            .outils-puce { font-size:0.68rem; padding:1px 8px; border-radius:10px; background:rgba(255,255,255,0.08);
+                           color:var(--mud-palette-text-secondary); white-space:nowrap }
+            .outils-puce.on { background:rgba(244,67,54,0.22); color:#ffb4ab }
+            .outils-chevron { transition:transform .25s ease; opacity:.7 }
+            .outils-comm.ouvert .outils-chevron { transform:rotate(180deg) }
+            .outils-corps { padding:4px 12px 14px; display:grid; gap:14px; grid-template-columns:1fr;
+                            border-top:1px solid rgba(255,255,255,0.06) }
+            @@media (min-width:960px) { .outils-corps { grid-template-columns:1fr 1fr } }
+            .outils-section h6 { margin:10px 0 8px; font-size:0.68rem; letter-spacing:.09em; text-transform:uppercase;
+                                 color:var(--mud-palette-text-secondary); font-weight:600 }
+            .outils-actions { display:flex; flex-wrap:wrap; gap:8px }
+            .outils-mode { display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:10px;
+                           background:rgba(255,255,255,0.04); margin-bottom:6px; cursor:pointer;
+                           border:1px solid transparent; transition:border-color .2s, background .2s }
+            .outils-mode:hover { background:rgba(255,255,255,0.07) }
+            .outils-mode.on { border-color:rgba(244,67,54,0.45); background:rgba(244,67,54,0.10) }
+            .outils-mode .txt { flex:1; min-width:0 }
+            .outils-mode .txt small { display:block; color:var(--mud-palette-text-secondary); font-size:0.72rem; line-height:1.3 }
+            .outils-etat { font-size:0.7rem; font-weight:700; padding:3px 10px; border-radius:12px; white-space:nowrap;
+                           background:rgba(255,255,255,0.08); color:var(--mud-palette-text-secondary) }
+            .outils-mode.on .outils-etat { background:var(--mud-palette-error); color:#fff }
+        </style>
+
+        <div class="outils-comm @(_outilsOuverts ? "ouvert" : "")">
+            <div class="outils-entete" @onclick="() => _outilsOuverts = !_outilsOuverts"
+                 role="button" aria-expanded="@(_outilsOuverts ? "true" : "false")">
+                <div class="outils-badge"><MudIcon Icon="@Icons.Material.Filled.Shield" Size="Size.Small" /></div>
+                <div class="outils-titre">
+                    <b>Outils commissaire</b>
+                    <div class="outils-puces">
+                        <span class="outils-puce">@LeagueLabel(_ligue.Statut)</span>
+                        @if (_ligue.ModeBrouillard)
+                        {
+                            <span class="outils-puce on">Brouillard</span>
+                        }
+                        @if (_ligue.ModeResurrection)
+                        {
+                            <span class="outils-puce on">Résurrection</span>
+                        }
+                    </div>
+                </div>
+                @* Prochaine étape, cliquable sans déplier. *@
+                <span @onclick:stopPropagation="true">
+                    @EtapeSuivante()
+                </span>
+                <MudIcon Icon="@Icons.Material.Filled.ExpandMore" Class="outils-chevron" />
+            </div>
+
+            <MudCollapse Expanded="_outilsOuverts">
+                <div class="outils-corps">
+                    <div class="outils-section">
+                        <h6>Déroulement</h6>
+                        <div class="outils-actions">
+                            @if (_ligue.Statut == LeagueStatus.Creation)
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Info" Size="Size.Small"
+                                           StartIcon="@Icons.Material.Filled.HowToReg" OnClick="OuvrirInscriptions">
+                                    Ouvrir les inscriptions
+                                </MudButton>
+                            }
+                            @if (_ligue.Statut == LeagueStatus.Inscription && _ligue.Equipes.Count >= 2)
+                            {
+                                <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small"
+                                           StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="LancerSaison">
+                                    @(DisplayHelpers.SansCalendrier(_ligue.Format) ? "Ouvrir la ligue" : "Lancer la saison")
+                                </MudButton>
+                            }
+                            @* Phase de repos : entre saison régulière et play-offs, chaque
+                               équipe fait un après-match sans avoir joué. Pas en mode
+                               résurrection (les équipes ne changent pas). *@
+                            @if (_ligue.Statut == LeagueStatus.EnCours
+                                 && DisplayHelpers.AvecPlayoffs(_ligue.Format)
+                                 && !DisplayHelpers.EquipesFigees(_ligue))
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Info" Size="Size.Small"
+                                           StartIcon="@Icons.Material.Filled.Bedtime" OnClick="LancerPhaseDeRepos">
+                                    Phase de repos
+                                </MudButton>
+                            }
+                            @* Le service accepte EnCours ET PhaseDeRepos : sans ce second cas,
+                               une ligue en phase de repos n'aurait plus de bouton pour ses
+                               play-offs — impasse. *@
+                            @if (_ligue.Statut is LeagueStatus.EnCours or LeagueStatus.PhaseDeRepos
+                                 && DisplayHelpers.AvecPlayoffs(_ligue.Format))
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small"
+                                           StartIcon="@Icons.Material.Filled.EmojiEvents" OnClick="LancerPlayoffs">
+                                    Générer les play-offs
+                                </MudButton>
+                            }
+                            @if (_ligue.Statut == LeagueStatus.PlayOffs
+                                 || (DisplayHelpers.SansCalendrier(_ligue.Format) && _ligue.Statut == LeagueStatus.EnCours))
+                            {
+                                <MudButton Variant="Variant.Filled" Color="Color.Default" Size="Size.Small"
+                                           StartIcon="@Icons.Material.Filled.Flag" OnClick="TerminerLigue">
+                                    Clôturer la ligue
+                                </MudButton>
+                            }
+                            @if (_ligue.Statut == LeagueStatus.Termine)
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">Ligue terminée.</MudText>
+                            }
+                        </div>
+
+                        <h6>Paramètres</h6>
+                        <div class="outils-actions">
+                            @* Nom, format, barème de PSP et — tant qu'aucune équipe n'est
+                               inscrite — jeu, version, budget et staff. *@
+                            @if (_peutGererLigue && DisplayHelpers.ParametresLigueEditables(_ligue.Statut))
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+                                           StartIcon="@Icons.Material.Filled.Settings"
+                                           Href="@($"/ligues/{Id}/modifier")">
+                                    Modifier la ligue
+                                </MudButton>
+                            }
+                            @if (DisplayHelpers.CalendrierEditable(_ligue.Statut, _ligue.Format))
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+                                           StartIcon="@Icons.Material.Filled.EditCalendar"
+                                           OnClick="@(() => Nav.NavigateTo($"/ligues/{Id}/calendrier"))">
+                                    @(_ligue.Statut < LeagueStatus.EnCours ? "Préparer le calendrier" : "Composer le calendrier")
+                                </MudButton>
+                            }
+                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+                                       StartIcon="@Icons.Material.Filled.Scoreboard" OnClick="OuvrirBaremePoints">
+                                Barème du classement
+                            </MudButton>
+                        </div>
+                    </div>
+
+                    <div class="outils-section">
+                        <h6>Modes de jeu</h6>
+                        @* Lignes cliquables avec un état « Actif / Inactif » et NON des
+                           MudSwitch : un interrupteur se confondait avec la bascule
+                           vue coach / vue commissaire, qui ne change que MON affichage. *@
+                        @if (!DisplayHelpers.SansCalendrier(_ligue.Format))
+                        {
+                            <div class="outils-mode @(_ligue.ModeBrouillard ? "on" : "")"
+                                 @onclick="() => BasculerBrouillard(!_ligue.ModeBrouillard)">
+                                <MudIcon Icon="@(_ligue.ModeBrouillard ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)" Size="Size.Small" />
+                                <div class="txt">
+                                    Brouillard
+                                    <small>Les coaches ne voient que leur prochain match.</small>
+                                </div>
+                                <span class="outils-etat">@(_ligue.ModeBrouillard ? "Actif" : "Inactif")</span>
+                            </div>
+                        }
+                        @if (_ligue.Statut != LeagueStatus.Termine)
+                        {
+                            <div class="outils-mode @(_ligue.ModeResurrection ? "on" : "")"
+                                 @onclick="() => BasculerResurrection(!_ligue.ModeResurrection)">
+                                <MudIcon Icon="@Icons.Material.Filled.Autorenew" Size="Size.Small" />
+                                <div class="txt">
+                                    Résurrection
+                                    <small>Les équipes ne changent pas d'un match à l'autre.</small>
+                                </div>
+                                <span class="outils-etat">@(_ligue.ModeResurrection ? "Actif" : "Inactif")</span>
+                            </div>
+                        }
+
+                        <h6>Commissaires de ligue</h6>
+                        <div class="outils-actions" style="align-items:center">
+                            @foreach (var c in _commissaires)
+                            {
+                                <MudChip T="string" Size="Size.Small" Icon="@Icons.Material.Filled.SupervisorAccount"
+                                         OnClose="@(_ => RetirerCommissaireAsync(c.UserId))">
+                                    @DisplayHelpers.NomCoach(c.User)
+                                </MudChip>
+                            }
+                            @if (!_commissaires.Any())
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">Aucun pour l'instant.</MudText>
+                            }
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small"
+                                       StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="OuvrirModalePromotion">
+                                Promouvoir un coach
+                            </MudButton>
+                        </div>
+                    </div>
+                </div>
+            </MudCollapse>
+        </div>
+    }
+    else
     {
         <MudPaper Class="pa-3 mb-3" Elevation="1">
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
@@ -890,6 +1000,17 @@ else
     {
         try
         {
+            // Irréversible : les paramètres de la ligue se figent et le calendrier
+            // est généré. Le bouton est en vue sur le panneau replié : confirmer.
+            var sansCalendrier = _ligue is not null && DisplayHelpers.SansCalendrier(_ligue.Format);
+            var ok = await DialogService.ShowMessageBox(
+                sansCalendrier ? "Ouvrir la ligue ?" : "Lancer la saison ?",
+                $"{_ligue?.Equipes.Count} équipes inscrites. Les paramètres de la ligue ne pourront plus être modifiés"
+                    + (sansCalendrier || (_ligue is not null && DisplayHelpers.EstFormatLibre(_ligue.Format))
+                        ? "." : " et le calendrier sera généré."),
+                yesText: sansCalendrier ? "Ouvrir" : "Lancer", cancelText: "Annuler");
+            if (ok != true) return;
+
             var orphelines = await LeagueService.LancerSaisonAsync(Id);
             _ligue = await LeagueService.GetLigueAsync(Id);
             Snackbar.Add(
@@ -995,6 +1116,12 @@ else
     {
         try
         {
+            // Irréversible, comme le lancement : confirmer.
+            var ok = await DialogService.ShowMessageBox(
+                "Clôturer la ligue ?", "La ligue sera terminée : plus aucun match ne pourra être joué.",
+                yesText: "Clôturer", cancelText: "Annuler");
+            if (ok != true) return;
+
             await LeagueService.TerminerLigueAsync(Id);
             Snackbar.Add("Ligue clôturée !", Severity.Success);
             _ligue = await LeagueService.GetLigueAsync(Id);
@@ -1186,6 +1313,70 @@ else
             Snackbar.Add($"Erreur PDF : {ex.Message}", Severity.Error);
         }
         finally { _exportReglement = false; }
+    }
+
+    /// <summary>Panneau « Outils commissaire » déplié ? Replié par défaut.</summary>
+    bool _outilsOuverts;
+
+    /// <summary>
+    /// Étape suivante du déroulé de la ligue, affichée sur le panneau REPLIÉ :
+    /// le geste principal du commissaire ne coûte pas un dépli de plus.
+    /// Rien quand la ligue n'attend pas d'action (saison en cours, terminée).
+    /// </summary>
+    RenderFragment EtapeSuivante() => __builder =>
+    {
+        if (_ligue is null) return;
+        if (_ligue.Statut == LeagueStatus.Creation)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Info" Size="Size.Small" OnClick="OuvrirInscriptions">
+                Ouvrir les inscriptions
+            </MudButton>
+        }
+        else if (_ligue.Statut == LeagueStatus.Inscription && _ligue.Equipes.Count >= 2)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small" OnClick="LancerSaison">
+                @(DisplayHelpers.SansCalendrier(_ligue.Format) ? "Ouvrir la ligue" : "Lancer la saison")
+            </MudButton>
+        }
+        // Pas pour une ligue Open : elle est EnCours en permanence, un « Clôturer »
+        // toujours en vue serait une invitation au mauvais clic.
+        else if (_ligue.Statut == LeagueStatus.PlayOffs)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Default" Size="Size.Small" OnClick="TerminerLigue">
+                Clôturer
+            </MudButton>
+        }
+    };
+
+    /// <summary>
+    /// Passe la ligue en mode résurrection ou l'en sort, après confirmation :
+    /// le changement vaut pour tous les coaches et pour tous les matchs saisis
+    /// ensuite.
+    /// </summary>
+    async Task BasculerResurrection(bool actif)
+    {
+        if (_ligue is null || !_peutGererLigue) return;
+        try
+        {
+            var ok = await DialogService.ShowMessageBox(
+                actif ? "Passer en mode résurrection ?" : "Quitter le mode résurrection ?",
+                actif
+                    ? "Les équipes ne changeront plus : ni PSP, ni gains, ni blessures appliquées, pas d'après-match. "
+                      + "S'applique aux matchs saisis à partir de maintenant ; ce qui est déjà acquis reste acquis, "
+                      + "et un match déjà en après-match se termine normalement."
+                    : "Les équipes évolueront de nouveau après chaque match (PSP, gains, blessures, après-match). "
+                      + "S'applique aux matchs saisis à partir de maintenant.",
+                yesText: actif ? "Activer" : "Désactiver", cancelText: "Annuler");
+            if (ok != true) return;
+
+            await LeagueService.DefinirModeResurrectionAsync(_ligue.Id, actif, _currentUserId);
+            _ligue.ModeResurrection = actif;
+            Snackbar.Add(actif ? "Mode résurrection activé." : "Mode résurrection désactivé.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur : {ex.Message}", Severity.Error);
+        }
     }
 
     /// <summary>Active/désactive le mode brouillard sur une ligue existante (#2).</summary>
