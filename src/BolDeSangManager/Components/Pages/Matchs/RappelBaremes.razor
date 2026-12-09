@@ -1,0 +1,81 @@
+@*
+    Rappel des barèmes en tête de la feuille de match (saisie ET correction) :
+    PSP gagnés par action et points de ligue gagnés par le match. Sert surtout
+    quand on corrige des PSP à la main : on voit tout de suite ce que vaut
+    chaque action. Valeurs lues dans le barème RÉSOLU de la ligue, jamais en dur.
+*@
+
+<div class="rappel-baremes">
+    @if (Psp is not null)
+    {
+        <div class="rappel-ligne">
+            <span class="rappel-titre"><MudIcon Icon="@Icons.Material.Filled.MilitaryTech" Size="Size.Small" /> PSP</span>
+            <div class="rappel-valeurs">
+                @foreach (var (label, valeur) in ValeursPsp(Psp))
+                {
+                    <span class="rappel-val">@label <b>@valeur</b></span>
+                }
+            </div>
+        </div>
+    }
+    <div class="rappel-ligne">
+        <span class="rappel-titre"><MudIcon Icon="@Icons.Material.Filled.Leaderboard" Size="Size.Small" /> Ligue</span>
+        <div class="rappel-valeurs">
+            <span class="rappel-val">Victoire <b>@Points.Victoire</b></span>
+            <span class="rappel-val">Nul <b>@Points.Nul</b></span>
+            <span class="rappel-val">Défaite <b>@Points.Defaite</b></span>
+            @foreach (var (label, valeur) in BonusPoints(Points))
+            {
+                <span class="rappel-val bonus">@label <b>+@valeur</b></span>
+            }
+        </div>
+    </div>
+    @foreach (var p in Points.Paliers.OrderBy(p => p.APartirDuTour))
+    {
+        <div class="rappel-ligne">
+            <span class="rappel-titre">Dès le tour @p.APartirDuTour</span>
+            <div class="rappel-valeurs">
+                <span class="rappel-val">Victoire <b>@p.Victoire</b></span>
+                <span class="rappel-val">Nul <b>@p.Nul</b></span>
+                <span class="rappel-val">Défaite <b>@p.Defaite</b></span>
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .rappel-baremes { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08);
+                      border-radius:10px; padding:6px 10px; margin-bottom:12px; display:grid; gap:4px }
+    .rappel-ligne { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap }
+    .rappel-titre { display:inline-flex; align-items:center; gap:4px; min-width:76px; font-size:0.7rem;
+                    letter-spacing:.06em; text-transform:uppercase; color:var(--mud-palette-text-secondary) }
+    .rappel-valeurs { display:flex; flex-wrap:wrap; gap:4px 10px; font-size:0.8rem }
+    .rappel-val { white-space:nowrap; color:var(--mud-palette-text-secondary) }
+    .rappel-val b { color:var(--mud-palette-text-primary) }
+    .rappel-val.bonus b { color:var(--mud-palette-success) }
+</style>
+
+@code {
+    /// <summary>Barème de PSP de la ligue. null = pas de PSP (mode résurrection) : ligne masquée.</summary>
+    [Parameter] public BaremePsp? Psp { get; set; }
+
+    /// <summary>Barème des points de classement de la ligue (paliers compris).</summary>
+    [Parameter, EditorRequired] public BaremePoints Points { get; set; } = BaremePoints.ParDefaut();
+
+    /// <summary>Actions qui rapportent des PSP ; une action à 0 n'est pas listée.</summary>
+    static IEnumerable<(string, int)> ValeursPsp(BaremePsp b) =>
+        new (string, int)[]
+        {
+            ("TD", b.ParTouchdown), ("Passe", b.ParPasse), ("Int", b.ParInterception),
+            ("Élim", b.ParElimination), ("Dév", b.ParDeviation), ("Agr", b.ParAgression),
+            (DisplayHelpers.LabelMvp, b.BonusMvp),
+        }.Where(x => x.Item2 != 0);
+
+    /// <summary>Bonus de classement par action de l'équipe ; seuls ceux qui comptent.</summary>
+    static IEnumerable<(string, int)> BonusPoints(BaremePoints b) =>
+        new (string, int)[]
+        {
+            ("TD", b.ParTouchdown), ("Élim", b.ParElimination), ("Int", b.ParInterception),
+            ("Passe", b.ParPasse), ("Dév", b.ParDeviation), ("Agr", b.ParAgression),
+        }.Where(x => x.Item2 != 0);
+}

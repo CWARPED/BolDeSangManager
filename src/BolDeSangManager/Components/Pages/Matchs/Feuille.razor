@@ -177,12 +177,9 @@ else
             comptent au classement ; les blessures sont notées sans effet.
         </MudAlert>
         }
-        else
-        {
-        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3" Icon="@Icons.Material.Filled.Info">
-            TD=@_bareme.ParTouchdown pts · Comp=@_bareme.ParPasse · Int=@_bareme.ParInterception · Élim=@_bareme.ParElimination@(_bareme.ParDeviation > 0 ? $" · Dév={_bareme.ParDeviation}" : "")@(_bareme.ParAgression > 0 ? $" · Agr={_bareme.ParAgression}" : "") · @DisplayHelpers.LabelMvp=@_bareme.BonusMvp — n'ajoutez que les joueurs ayant marqué des stats.
-        </MudAlert>
-        }
+
+        @* Rappel des barèmes : PSP par action (absent en résurrection) et points de ligue. *@
+        <RappelBaremes Psp="@(_figee ? null : _bareme)" Points="@BaremePoints.DeLigue(_match.Division?.League)" />
 
         @if (_ligueAvecPaliers)
         {

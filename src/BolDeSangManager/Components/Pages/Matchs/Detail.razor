@@ -111,12 +111,9 @@ else
             comptent au classement ; les blessures sont notées sans effet.
         </MudText>
         }
-        else
-        {
-        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3">
-            PSP : TD=@_baremeXp.ParTouchdown pts | Passe=@_baremeXp.ParPasse pt | Interception=@_baremeXp.ParInterception pts | Élimination=@_baremeXp.ParElimination pts@(_baremeXp.ParDeviation > 0 ? $" | Déviation={_baremeXp.ParDeviation} pts" : "")@(_baremeXp.ParAgression > 0 ? $" | Agression={_baremeXp.ParAgression} pts" : "") | @DisplayHelpers.LabelMvp=@_baremeXp.BonusMvp pts
-        </MudText>
-        }
+
+        @* Même rappel des barèmes qu'à la saisie. *@
+        <RappelBaremes Psp="@(_figee ? null : _baremeXp)" Points="@BaremePoints.DeLigue(_match.Division?.League)" />
 
         @*
             Cartes à steppers, identiques à la saisie initiale (Matchs/Feuille.razor).
