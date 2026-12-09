@@ -255,6 +255,9 @@ public class LeagueService(
         ligue.PspParInterception    = modifiee.PspParInterception;
         ligue.PspParElimination     = modifiee.PspParElimination;
         ligue.PspBonusMvp           = modifiee.PspBonusMvp;
+        // Modifiable jusqu'au lancement (garde ParametresLigueEditables plus
+        // haut) : avant le lancement aucune feuille n'existe, rien n'en dépend.
+        ligue.ModeResurrection      = modifiee.ModeResurrection;
 
         if (structurantsOuverts)
         {
@@ -807,6 +810,12 @@ public class LeagueService(
         if (ligue.Statut != LeagueStatus.EnCours)
             throw new InvalidOperationException("La phase de repos ne peut être lancée que depuis l'état EnCours.");
 
+        // La phase de repos est un après-match sans rencontre : elle n'a pas de
+        // sens quand les équipes ne changent pas. On passe aux playoffs.
+        if (DisplayHelpers.EquipesFigees(ligue))
+            throw new InvalidOperationException(
+                "Ligue en mode résurrection : pas de phase de repos, les équipes ne changent pas.");
+
         var teamIds = await db.Teams.Where(t => t.LeagueId == ligueId).Select(t => t.Id).ToListAsync();
         var joueurs = await db.TeamPlayers
             .Where(j => teamIds.Contains(j.TeamId) && j.ManqueSuivantMatch)
@@ -991,6 +1000,36 @@ public class LeagueService(
 
         logger.LogInformation("Ligue id={LigueId} : mode brouillard {Etat} par {UserId}",
             ligueId, actif ? "activé" : "désactivé", userId);
+    }
+
+    /// <summary>
+    /// Passe une ligue en mode résurrection, ou l'en sort, y compris saison
+    /// lancée (ModifierLigueAsync refuse tout dès EnCours). Rien de rétroactif :
+    /// chaque feuille garde la règle sous laquelle elle a été saisie
+    /// (MatchSheet.SansEffetEquipe), donc les matchs déjà joués — et ceux en
+    /// après-match — se terminent et se corrigent comme avant. Seules les
+    /// feuilles saisies ensuite suivent le nouveau mode.
+    /// </summary>
+    public async Task DefinirModeResurrectionAsync(int ligueId, bool actif, string userId)
+    {
+        if (!await authService.PeutGererLigueAsync(userId, ligueId))
+            throw new UnauthorizedAccessException("Seul un commissaire peut modifier ce réglage.");
+
+        var ligue = await db.Leagues.FirstOrDefaultAsync(l => l.Id == ligueId)
+            ?? throw new InvalidOperationException("Ligue introuvable");
+
+        if (ligue.Statut == LeagueStatus.Termine)
+            throw new InvalidOperationException("La ligue est terminée : son mode ne change plus.");
+
+        if (ligue.ModeResurrection == actif) return;
+
+        ligue.ModeResurrection = actif;
+        await db.SaveChangesAsync();
+
+        logger.LogInformation("Ligue id={LigueId} : mode résurrection {Etat} par {UserId} (statut {Statut})",
+            ligueId, actif ? "activé" : "désactivé", userId, ligue.Statut);
+
+        await NotifierChangementAsync(ligueId);
     }
 
     public async Task<List<TeamPlayer>> GetTopJoueursParPspAsync(int ligueId, int limit = 10) =>

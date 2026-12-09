@@ -70,6 +70,16 @@ public class MatchSheet
     public int? VariationFansExterieurAppliquee { get; set; }
 
     /// <summary>
+    /// Feuille saisie en mode résurrection : elle n'a RIEN écrit sur les équipes
+    /// (ni PSP, ni gains, ni fans, ni blessure, ni Haine) et pas d'après-match.
+    /// Figé à la saisie : une ligue peut changer de mode en cours de saison, et
+    /// la confirmation comme la correction doivent suivre la règle sous laquelle
+    /// CE match a été joué — corriger un match normal comme une feuille neutre
+    /// retirerait ses PSP et blessures sans les remettre.
+    /// </summary>
+    public bool SansEffetEquipe { get; set; }
+
+    /// <summary>
     /// Nombre de tours joués sur ce match (un seul chiffre : les deux équipes
     /// jouent le même nombre de tours). Sert aux PALIERS du barème de points de
     /// ligue : « victoire avant le 13e tour = 3000 pts ».

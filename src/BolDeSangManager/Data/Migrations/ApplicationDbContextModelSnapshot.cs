@@ -259,6 +259,9 @@ namespace BolDeSangManager.Migrations
                     b.Property<bool>("ModeBrouillard")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("ModeResurrection")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Nom")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -625,6 +628,9 @@ namespace BolDeSangManager.Migrations
                     b.Property<string>("SaisiParId")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("SansEffetEquipe")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int?>("ScoreAvantCorrectionDomicile")
                         .HasColumnType("INTEGER");

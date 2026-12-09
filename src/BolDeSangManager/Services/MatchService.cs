@@ -291,6 +291,15 @@ public class MatchService(
             .FirstOrDefaultAsync(m => m.Id == matchId)
             ?? throw new InvalidOperationException("Match introuvable");
 
+        // Mode résurrection : la feuille ne porte RIEN qui modifie l'équipe.
+        // Neutralisée AVANT l'enregistrement, pour qu'une correction ultérieure
+        // n'ait rien à inverser (cf. ModifierFeuilleAsync).
+        // Seul endroit qui lit le mode de la LIGUE : ensuite, la règle est celle
+        // mémorisée sur la feuille (la ligue peut changer de mode en cours de saison).
+        var figee = DisplayHelpers.EquipesFigees(match.Division?.League);
+        feuille.SansEffetEquipe = figee;
+        if (figee) NeutraliserPourResurrection(feuille, records);
+
         feuille.MatchId = matchId;
         feuille.SaisiParId = saisiParId;
         feuille.SaisiLe = DateTime.UtcNow;
@@ -306,25 +315,31 @@ public class MatchService(
         foreach (var record in records)
         {
             record.MatchSheetId = feuille.Id;
-            if (record.PspGagnes <= 0)
+            if (!figee && record.PspGagnes <= 0)
                 record.PspGagnes = bareme.Calculer(record);
             db.MatchPlayerRecords.Add(record);
         }
         await db.SaveChangesAsync();
 
-        // Mettre à jour les stats des équipes
-        await MettreAJourStatsEquipesAsync(match, feuille, records);
+        // Mettre à jour les stats des équipes (classement ; trésorerie et fans
+        // seulement hors mode résurrection)
+        await MettreAJourStatsEquipesAsync(match, feuille, records, figee);
 
-        // Purger les « rate le prochain match » : ce match EST le prochain match
-        // des deux équipes. À faire impérativement AVANT TraiterBlessuresAsync,
-        // qui pose les sanctions issues de cette rencontre-ci.
-        await PurgerManqueSuivantMatchAsync(match);
+        // Mode résurrection : l'équipe ne change pas — ni RPM purgé, ni
+        // blessure appliquée, ni PSP crédité.
+        if (!figee)
+        {
+            // Purger les « rate le prochain match » : ce match EST le prochain match
+            // des deux équipes. À faire impérativement AVANT TraiterBlessuresAsync,
+            // qui pose les sanctions issues de cette rencontre-ci.
+            await PurgerManqueSuivantMatchAsync(match);
 
-        // Traiter les blessures
-        await TraiterBlessuresAsync(records, matchId);
+            // Traiter les blessures
+            await TraiterBlessuresAsync(records, matchId);
 
-        // Ajouter les PSP aux joueurs
-        await MettreAJourPSPJoueursAsync(records, matchId);
+            // Ajouter les PSP aux joueurs
+            await MettreAJourPSPJoueursAsync(records, matchId);
+        }
 
         // Mettre à jour le statut du match
         match.ScoreDomicile = feuille.TouchdownsDomicile;
@@ -365,6 +380,7 @@ public class MatchService(
             .Include(m => m.EquipeDomicile)
             .Include(m => m.EquipeExterieur)
             .Include(m => m.Feuille)
+            .Include(m => m.Division).ThenInclude(d => d!.League)
             .FirstOrDefaultAsync(m => m.Id == matchId)
             ?? throw new InvalidOperationException("Match introuvable");
 
@@ -402,11 +418,14 @@ public class MatchService(
             feuille.ConfirmeeParCommissaireLe = DateTime.UtcNow;
         }
 
-        match.Statut = MatchStatus.ValidationCompetences;
+        // Mode résurrection : pas d'après-match, le match est terminé dès
+        // qu'il est confirmé. Règle de la FEUILLE (mode au moment de la saisie).
+        var figee = feuille.SansEffetEquipe;
+        match.Statut = figee ? MatchStatus.Termine : MatchStatus.ValidationCompetences;
         await db.SaveChangesAsync();
         logger.LogInformation(
-            "Feuille du match id={MatchId} confirmée par id={CoachId} (commissaire={Commissaire})",
-            matchId, coachId, confirmationDAutorite);
+            "Feuille du match id={MatchId} confirmée par id={CoachId} (commissaire={Commissaire}, résurrection={Figee})",
+            matchId, coachId, confirmationDAutorite, figee);
 
         // Confirmation d'autorité : les DEUX coaches sont prévenus, y compris
         // celui qui a saisi — il n'a rien fait et doit pourtant passer à
@@ -414,9 +433,9 @@ public class MatchService(
         // confirmation sait déjà, on ne lui écrit pas).
         if (confirmationDAutorite)
             await EnvoyerEmailApresMatchAsync(match, matchId,
-                parCommissaire: feuille.ConfirmeeParCommissaire);
+                parCommissaire: feuille.ConfirmeeParCommissaire, sansApresMatch: figee);
         else
-            await EnvoyerEmailApresMatchAsync(match, matchId, excludeCoachId: coachId);
+            await EnvoyerEmailApresMatchAsync(match, matchId, excludeCoachId: coachId, sansApresMatch: figee);
 
         await NotifierMatchAsync(matchId);
     }
@@ -461,7 +480,7 @@ public class MatchService(
     /// à lui aussi.
     /// </summary>
     private async Task EnvoyerEmailCorrectionAsync(
-        Match match, int matchId, int ancienDom, int ancienExt, string notes)
+        Match match, int matchId, int ancienDom, int ancienExt, string notes, bool sansApresMatch = false)
     {
         try
         {
@@ -470,7 +489,9 @@ public class MatchService(
 
             var dom = match.EquipeDomicile?.Nom ?? "";
             var ext = match.EquipeExterieur?.Nom ?? "";
-            var lien = $"{urlBase}/matchs/{matchId}/apres-match";
+            var lien = sansApresMatch
+                ? $"{urlBase}/matchs/{matchId}/detail"
+                : $"{urlBase}/matchs/{matchId}/apres-match";
 
             var scoreChange = ancienDom != match.ScoreDomicile || ancienExt != match.ScoreExterieur;
             var texteScore = scoreChange
@@ -494,11 +515,14 @@ public class MatchService(
                     "Votre feuille de match a été corrigée",
                     $"Un commissaire a corrigé la feuille du match <b>{dom}</b> contre <b>{ext}</b>. "
                     + texteScore
-                    + "<br/><br/><b>Vos choix d'après-match ont été annulés</b> (améliorations, "
-                    + "recrutements) et l'XP dépensée vous a été rendue : vous devez refaire "
-                    + "votre après-match."
+                    + (sansApresMatch
+                        ? "<br/><br/>Ligue en mode résurrection : le classement est mis à jour, "
+                          + "votre équipe reste inchangée."
+                        : "<br/><br/><b>Vos choix d'après-match ont été annulés</b> (améliorations, "
+                          + "recrutements) et l'XP dépensée vous a été rendue : vous devez refaire "
+                          + "votre après-match.")
                     + texteNotes,
-                    lien, "Refaire mon après-match");
+                    lien, sansApresMatch ? "Voir le match" : "Refaire mon après-match");
             }
         }
         catch (Exception ex)
@@ -514,8 +538,12 @@ public class MatchService(
     /// doublon de celui qu'il croit déjà avoir reçu (cf. la même erreur commise
     /// sur la correction de feuille).
     /// </param>
+    /// <param name="sansApresMatch">
+    /// Mode résurrection : le match est terminé, il n'y a pas d'après-match.
+    /// Le mail annonce le résultat et renvoie vers la fiche du match.
+    /// </param>
     private async Task EnvoyerEmailApresMatchAsync(Match match, int matchId,
-        string? excludeCoachId = null, string? parCommissaire = null)
+        string? excludeCoachId = null, string? parCommissaire = null, bool sansApresMatch = false)
     {
         try
         {
@@ -525,11 +553,32 @@ public class MatchService(
             var dom = match.EquipeDomicile?.Nom ?? "";
             var ext = match.EquipeExterieur?.Nom ?? "";
             var score = $"{match.ScoreDomicile} – {match.ScoreExterieur}";
-            var lien = $"{urlBase}/matchs/{matchId}/apres-match";
+            var lien = sansApresMatch
+                ? $"{urlBase}/matchs/{matchId}/detail"
+                : $"{urlBase}/matchs/{matchId}/apres-match";
 
             var coachIds = new[] { match.EquipeDomicile?.CoachId, match.EquipeExterieur?.CoachId }
                 .Where(id => id is not null && id != excludeCoachId).ToList();
             var coaches = await db.Users.Where(u => coachIds.Contains(u.Id)).ToListAsync();
+
+            if (sansApresMatch)
+            {
+                var corpsFige = parCommissaire is null
+                    ? $"Le match <b>{dom} {score} {ext}</b> a été confirmé par les deux coaches. Le résultat est enregistré au classement."
+                    : $"La feuille du match <b>{dom} {score} {ext}</b> a été confirmée par <b>{parCommissaire}</b>, commissaire de la ligue, sans attendre la confirmation de l'adversaire. Le résultat est enregistré au classement.";
+                foreach (var coach in coaches)
+                {
+                    if (coach.Email is null) continue;
+                    await emailSender.EnvoyerNotificationMatchAsync(
+                        coach.Email, $"Match confirmé ({dom} vs {ext})", "Match confirmé",
+                        corpsFige + " Ligue en mode résurrection : pas d'après-match, votre équipe reste inchangée.",
+                        lien, "Voir le match",
+                        footer: parCommissaire is null
+                            ? null
+                            : "Si le résultat vous semble incorrect, contactez le commissaire de la ligue.");
+                }
+                return;
+            }
 
             var sujet = parCommissaire is null
                 ? $"Match confirmé — passez à l'après-match ({dom} vs {ext})"
@@ -623,7 +672,7 @@ public class MatchService(
     /// entité, alors que les bonus par action en dépendent.
     /// </param>
     private async Task MettreAJourStatsEquipesAsync(
-        Match match, MatchSheet feuille, IEnumerable<MatchPlayerRecord> records)
+        Match match, MatchSheet feuille, IEnumerable<MatchPlayerRecord> records, bool figee = false)
     {
         var domicile = match.EquipeDomicile;
         var exterieur = match.EquipeExterieur;
@@ -665,6 +714,17 @@ public class MatchService(
         {
             domicile.NombreNuls++;
             exterieur.NombreNuls++;
+        }
+
+        // Mode résurrection : ni gains ni fans. Surtout ne PAS appeler
+        // AppliquerVariationFansAsync avec 0 : son plancher à 1 ferait passer
+        // une équipe à 0 fan à 1, donc modifierait l'équipe.
+        if (figee)
+        {
+            feuille.VariationFansDomicileAppliquee = 0;
+            feuille.VariationFansExterieurAppliquee = 0;
+            await db.SaveChangesAsync();
+            return;
         }
 
         // Calcul des gains (règle LRB : 2D6 * 10000 + TDs * 10000, simplifié ici)
@@ -833,6 +893,29 @@ public class MatchService(
     /// que de perdre la saisie en silence (cas d'avant #26). Toute caractéristique
     /// envoyée avec un autre type est effacée — seule la Séquelle en porte une.
     /// </summary>
+    /// <summary>
+    /// Mode résurrection : retire de la feuille tout ce qui modifierait une
+    /// équipe — gains, fans, PSP, Haine. Les actions, le JPV et les blessures
+    /// restent NOTÉS (classement, fiche résultat), sans effet sur les joueurs.
+    /// Enregistrer des zéros plutôt que de simplement « ne pas appliquer » est
+    /// ce qui rend une correction sûre : l'inversion de ModifierFeuilleAsync
+    /// travaille sur ce que porte l'ancienne feuille. La Haine surtout : une
+    /// HaineCible laissée ici serait retirée au joueur à la correction, même
+    /// s'il la possédait avant le match.
+    /// </summary>
+    internal static void NeutraliserPourResurrection(MatchSheet feuille, IEnumerable<MatchPlayerRecord> records)
+    {
+        feuille.GainsDomicile = 0;
+        feuille.GainsExterieur = 0;
+        feuille.VariationFansDomicile = 0;
+        feuille.VariationFansExterieur = 0;
+        foreach (var r in records)
+        {
+            r.PspGagnes = 0;
+            r.HaineCible = null;
+        }
+    }
+
     private static void ValiderBlessures(IEnumerable<MatchPlayerRecord> records)
     {
         foreach (var r in records)
@@ -1012,6 +1095,13 @@ public class MatchService(
         var dom = match.EquipeDomicile!;
         var ext = match.EquipeExterieur!;
 
+        // Mode résurrection : l'ancienne feuille n'a rien écrit sur les équipes
+        // (neutralisée à la saisie) et la nouvelle n'écrira rien non plus. On
+        // suit la règle de la FEUILLE, pas celle de la ligue : un match joué
+        // avant un passage en résurrection se corrige comme un match normal.
+        var figee = feuille.SansEffetEquipe;
+        if (figee) NeutraliserPourResurrection(feuilleModifiee, nouveauxRecords);
+
         // Inverser stats d'équipes
         dom.NombreMatchsJoues--;
         ext.NombreMatchsJoues--;
@@ -1045,17 +1135,22 @@ public class MatchService(
         else
         { dom.NombreNuls--; ext.NombreNuls--; }
 
-        dom.Tresorerie -= feuille.GainsDomicile;
-        ext.Tresorerie -= feuille.GainsExterieur;
-        // Annulation des fans : on soustrait la variation RÉELLEMENT appliquée,
-        // pas la variation théorique. Avec un plafond (ou le plancher à 1), les
-        // deux diffèrent — soustraire la théorique ferait disparaître des fans à
-        // chaque annulation. Repli sur la théorique pour les feuilles saisies
-        // avant l'ajout de la colonne.
-        await AnnulerVariationFansAsync(
-            dom, feuille.VariationFansDomicileAppliquee ?? feuille.VariationFansDomicile);
-        await AnnulerVariationFansAsync(
-            ext, feuille.VariationFansExterieurAppliquee ?? feuille.VariationFansExterieur);
+        // Mode résurrection : rien à rendre (gains à 0) et SURTOUT pas d'appel à
+        // AnnulerVariationFansAsync, dont le plancher à 1 modifierait l'équipe.
+        if (!figee)
+        {
+            dom.Tresorerie -= feuille.GainsDomicile;
+            ext.Tresorerie -= feuille.GainsExterieur;
+            // Annulation des fans : on soustrait la variation RÉELLEMENT appliquée,
+            // pas la variation théorique. Avec un plafond (ou le plancher à 1), les
+            // deux diffèrent — soustraire la théorique ferait disparaître des fans à
+            // chaque annulation. Repli sur la théorique pour les feuilles saisies
+            // avant l'ajout de la colonne.
+            await AnnulerVariationFansAsync(
+                dom, feuille.VariationFansDomicileAppliquee ?? feuille.VariationFansDomicile);
+            await AnnulerVariationFansAsync(
+                ext, feuille.VariationFansExterieurAppliquee ?? feuille.VariationFansExterieur);
+        }
 
         // Supprimer les Improvements liés à cette feuille et inverser la hausse de valeur
         var oldImprovements = await db.PlayerImprovements
@@ -1202,15 +1297,18 @@ public class MatchService(
         foreach (var r in nouveauxRecords)
         {
             r.MatchSheetId = feuille.Id;
-            if (r.PspGagnes <= 0)
+            if (!figee && r.PspGagnes <= 0)
                 r.PspGagnes = baremeModif.Calculer(r);
             db.MatchPlayerRecords.Add(r);
         }
         await db.SaveChangesAsync();
 
-        await MettreAJourStatsEquipesAsync(match, feuille, nouveauxRecords);
-        await TraiterBlessuresAsync(nouveauxRecords, matchId);
-        await MettreAJourPSPJoueursAsync(nouveauxRecords, matchId);
+        await MettreAJourStatsEquipesAsync(match, feuille, nouveauxRecords, figee);
+        if (!figee)
+        {
+            await TraiterBlessuresAsync(nouveauxRecords, matchId);
+            await MettreAJourPSPJoueursAsync(nouveauxRecords, matchId);
+        }
 
         // Plancher FINAL, seulement après inversion ET réapplication. Un stock
         // encore négatif ici = la correction a retiré des PSP déjà dépensés
@@ -1225,7 +1323,9 @@ public class MatchService(
 
         match.ScoreDomicile  = feuille.TouchdownsDomicile;
         match.ScoreExterieur = feuille.TouchdownsExterieur;
-        match.Statut = MatchStatus.ValidationCompetences; // le commissaire qui modifie = confirmation directe
+        // Le commissaire qui modifie = confirmation directe. En mode résurrection
+        // il n'y a pas d'après-match : le match reste terminé.
+        match.Statut = figee ? MatchStatus.Termine : MatchStatus.ValidationCompetences;
         feuille.ValideParCommissaire = false;
         feuille.ApresMatchDomicileValide = false;
         feuille.ApresMatchExterieurValide = false;
@@ -1235,7 +1335,7 @@ public class MatchService(
         // avait déjà tout validé — il ne comprendrait ni pourquoi recommencer,
         // ni ce qui a changé.
         await EnvoyerEmailCorrectionAsync(match, matchId, ancienScoreDom, ancienScoreExt,
-                                          feuille.NotesCommissaire);
+                                          feuille.NotesCommissaire, sansApresMatch: figee);
         logger.LogInformation(
             "Feuille match id={MatchId} modifiée par commissaire id={UserId} : score {AncDom}-{AncExt} → {NouvDom}-{NouvExt}, {NbRecords} joueurs, après-match des deux coaches à refaire",
             matchId, corrigeParId ?? "(inconnu)", ancienScoreDom, ancienScoreExt,

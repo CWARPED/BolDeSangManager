@@ -17,6 +17,13 @@
 {
     <MudProgressLinear Color="Color.Error" Indeterminate="true" />
 }
+else if (_match.Feuille?.SansEffetEquipe == true)
+{
+    <MudAlert Severity="Severity.Info" Icon="@Icons.Material.Filled.Autorenew">
+        Ligue en mode résurrection : pas d'après-match, les équipes ne changent pas.
+    </MudAlert>
+    <MudButton Href="@($"/matchs/{Id}/detail")" Variant="Variant.Text" Class="mt-3">Voir le match</MudButton>
+}
 else if (_equipe is null)
 {
     <MudAlert Severity="Severity.Error">

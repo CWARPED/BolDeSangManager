@@ -136,6 +136,13 @@ else
                     déjà joué. Modifications tracées.
                 </MudText>
 
+                <MudCheckBox @bind-Value="_modeResurrection" Color="Color.Secondary" Class="mb-1"
+                             Label="Mode résurrection" />
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3 d-block" Style="margin-left:32px">
+                    L'équipe reste la même toute la ligue : ni PSP, ni gains, ni blessures
+                    appliquées, pas d'après-match.
+                </MudText>
+
                 @if (!_saisieLibre)
                 {
                     <MudNumericField T="int" @bind-Value="_budget" Label="Budget de départ (po)"
@@ -400,6 +407,7 @@ else
 
     bool _modeBrouillard;
     bool _saisieLibre;
+    bool _modeResurrection;
 
     // Barème de PSP (R6) — valeurs LRB par défaut, ajustées selon le jeu choisi.
     int _xpTd = 3, _xpPasse = 1, _xpInterception = 2, _xpElimination = 2, _xpMvp = 4;
@@ -554,6 +562,7 @@ else
         _format          = ligue.Format;
         _budget          = ligue.BudgetDepart;
         _saisieLibre     = ligue.SaisieLibre;
+        _modeResurrection = ligue.ModeResurrection;
         _nbEquipesLabel  = ligue.NombreEquipesPlayoff switch
         {
             2 => Playoff2,
@@ -697,6 +706,7 @@ else
                 NombreEquipesPlayoff   = nbPlayoff,
                 ModeBrouillard         = _modeBrouillard,
                 SaisieLibre            = _saisieLibre,
+                ModeResurrection       = _modeResurrection,
                 PspParTouchdown         = _xpTd,
                 PspParPasse             = _xpPasse,
                 PspParInterception      = _xpInterception,

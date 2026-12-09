@@ -74,6 +74,13 @@ public static class DisplayHelpers
     /// Centralisé ici pour que le test « est-ce un format libre » ne se
     /// disperse pas en comparaisons d'enum à travers l'application.
     /// </summary>
+    /// <summary>
+    /// Ligue en mode résurrection : les équipes n'évoluent pas (ni PSP, ni
+    /// gains, ni fans, ni blessure appliquée, ni Haine, ni après-match).
+    /// Seul point de test, partagé par les services et les écrans.
+    /// </summary>
+    public static bool EquipesFigees(League? ligue) => ligue?.ModeResurrection == true;
+
     public static bool EstFormatLibre(LeagueFormat f) =>
         f is LeagueFormat.Libre or LeagueFormat.LibreAvecPlayoffs;
 

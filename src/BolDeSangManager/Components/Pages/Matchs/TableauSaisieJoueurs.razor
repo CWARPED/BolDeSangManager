@@ -49,7 +49,10 @@
                 <th title="Déviations">Dév</th>
                 <th title="Agressions">Agr</th>
                 <th title="@DisplayHelpers.LabelMvpLong">@DisplayHelpers.LabelMvp</th>
-                <th title="Points Star Player">PSP</th>
+                @if (AvecPsp)
+                {
+                    <th title="Points Star Player">PSP</th>
+                }
                 <th class="col-blessure">Blessure</th>
             </tr>
         </thead>
@@ -79,6 +82,8 @@
                                        title="@($"Désigner comme {DisplayHelpers.LabelMvpLong}")"
                                        OnClick="@(() => BasculerMvpAsync(l))" />
                     </td>
+                    @if (AvecPsp)
+                    {
                     <td>
                         <input type="number" inputmode="numeric" min="0" max="99"
                                class="@(psp != calc ? "cellule psp-forcee" : "cellule")"
@@ -86,6 +91,7 @@
                                value="@psp"
                                @onchange="@(e => ModifierPspAsync(l, e.Value?.ToString(), calc))" />
                     </td>
+                    }
                     <td class="col-blessure">
                         <select class="choix" value="@(l.Blessure?.ToString() ?? "")"
                                 @onchange="@(e => ModifierBlessureAsync(l, e.Value?.ToString()))">
@@ -107,7 +113,7 @@
                                 }
                             </select>
                         }
-                        @if (BlessureHelpers.PermetHaine(l.Blessure))
+                        @if (AvecHaine && BlessureHelpers.PermetHaine(l.Blessure))
                         {
                             <SelecteurHaine Suggestions="SuggestionsHaine" Value="@l.HaineCible"
                                             ValueChanged="@(v => l.HaineCible = v)" Class="mt-1" />
@@ -135,6 +141,12 @@
     [Parameter] public EventCallback<LigneSaisieJoueur> OnAjouter { get; set; }
 
     [Parameter] public IReadOnlyList<string> SuggestionsHaine { get; set; } = [];
+
+    /// <summary>Colonne PSP. Masquée en mode résurrection (aucun PSP gagné).</summary>
+    [Parameter] public bool AvecPsp { get; set; } = true;
+
+    /// <summary>Champ Haine sous une blessure. Masqué en mode résurrection.</summary>
+    [Parameter] public bool AvecHaine { get; set; } = true;
 
     /// <summary>Lignes fantômes des joueurs pas encore sur la feuille, par joueur.</summary>
     readonly Dictionary<int, LigneSaisieJoueur> _fantomes = [];

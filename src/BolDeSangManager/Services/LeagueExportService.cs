@@ -261,6 +261,7 @@ public class LeagueExportService(
                     ValideParCommissaire: m.Feuille.ValideParCommissaire,
                     NotesCommissaire: m.Feuille.NotesCommissaire,
                     NombreDeTours: m.Feuille.NombreDeTours,
+                    SansEffetEquipe: m.Feuille.SansEffetEquipe,
                     Records: m.Feuille.RecordsJoueurs.Select(r => new RecordJoueurExportDto(
                         JoueurNom: r.TeamPlayer?.Nom ?? $"Joueur#{r.TeamPlayerId}",
                         EquipeNom: playerTeam.GetValueOrDefault(r.TeamPlayerId, ""),
@@ -313,6 +314,7 @@ public class LeagueExportService(
             ModeBrouillard: ligue.ModeBrouillard,
             Reglement: ligue.Reglement,
             SaisieLibre: ligue.SaisieLibre,
+            ModeResurrection: ligue.ModeResurrection,
             NombreEquipesPlayoff: ligue.NombreEquipesPlayoff,
             Equipes: equipes,
             Matchs: matchs
@@ -433,6 +435,7 @@ public class LeagueExportService(
             ModeBrouillard    = dto.ModeBrouillard    ?? false,
             Reglement         = dto.Reglement         ?? string.Empty,
             SaisieLibre       = dto.SaisieLibre       ?? false,
+            ModeResurrection  = dto.ModeResurrection  ?? false,
             NombreEquipesPlayoff = dto.NombreEquipesPlayoff,
             Statut = LeagueStatus.Termine,
             CreeLe = DateTime.UtcNow
@@ -651,7 +654,8 @@ public class LeagueExportService(
                     VariationFansExterieur = matchDto.Feuille.VariationFansExterieur,
                     ValideParCommissaire = matchDto.Feuille.ValideParCommissaire,
                     NotesCommissaire = matchDto.Feuille.NotesCommissaire,
-                    NombreDeTours = matchDto.Feuille.NombreDeTours
+                    NombreDeTours = matchDto.Feuille.NombreDeTours,
+                    SansEffetEquipe = matchDto.Feuille.SansEffetEquipe ?? false
                 };
                 db.MatchSheets.Add(feuille);
                 await db.SaveChangesAsync();
@@ -731,7 +735,8 @@ record LeagueExportDto(
     List<PalierPointsExportDto>? Paliers = null,
     bool? ModeBrouillard = null,
     string? Reglement = null,  // règlement markdown (R5), optionnel = rétrocompat
-    bool? SaisieLibre = null   // #29, absent des anciens fichiers = ligue classique
+    bool? SaisieLibre = null,  // #29, absent des anciens fichiers = ligue classique
+    bool? ModeResurrection = null // absent des anciens fichiers = équipes qui évoluent
 );
 
 record PalierPointsExportDto(
@@ -856,7 +861,10 @@ record MatchSheetExportDto(
     List<RecordJoueurExportDto> Records,
     // Nombre de tours joués : sert aux paliers du barème de points. Optionnel,
     // les feuilles antérieures n'en ont pas.
-    int? NombreDeTours = null
+    int? NombreDeTours = null,
+    // Feuille saisie en mode résurrection (aucun effet sur les équipes).
+    // Absent des anciens fichiers = feuille normale.
+    bool? SansEffetEquipe = null
 );
 
 record RecordJoueurExportDto(

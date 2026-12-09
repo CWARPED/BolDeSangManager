@@ -114,7 +114,10 @@ else
         @if (_match.Feuille.RecordsJoueurs.Any())
         {
             <MudText Typo="Typo.subtitle2" Class="mt-4 mb-2"><b>Performances individuelles</b></MudText>
-            <MudTable Items="@_match.Feuille.RecordsJoueurs.Where(r => r.PspGagnes > 0).OrderByDescending(r => r.PspGagnes)"
+            @* Mode résurrection : aucun PSP, on liste les joueurs qui ont une action. *@
+            <MudTable Items="@(_figee
+                                ? _match.Feuille.RecordsJoueurs.Where(AUneAction).OrderByDescending(r => r.Touchdowns).ToList()
+                                : _match.Feuille.RecordsJoueurs.Where(r => r.PspGagnes > 0).OrderByDescending(r => r.PspGagnes).ToList())"
                      Dense="true" Elevation="1">
                 <HeaderContent>
                     <MudTh>Joueur</MudTh>
@@ -125,7 +128,10 @@ else
                     <MudTh Style="text-align:center">Dév</MudTh>
                     <MudTh Style="text-align:center">Agr</MudTh>
                     <MudTh Style="text-align:center">@DisplayHelpers.LabelMvp</MudTh>
-                    <MudTh Style="text-align:center">PSP</MudTh>
+                    @if (!_figee)
+                    {
+                        <MudTh Style="text-align:center">PSP</MudTh>
+                    }
                 </HeaderContent>
                 <RowTemplate Context="r">
                     <MudTd DataLabel="Joueur">@r.TeamPlayer?.Nom</MudTd>
@@ -136,7 +142,10 @@ else
                     <MudTd DataLabel="Déviations" Style="text-align:center">@r.Deviations</MudTd>
                     <MudTd DataLabel="Agressions" Style="text-align:center">@r.Agressions</MudTd>
                     <MudTd DataLabel="@DisplayHelpers.LabelMvp" Style="text-align:center">@(r.EstMVP ? "★" : "")</MudTd>
-                    <MudTd DataLabel="PSP" Style="text-align:center"><b>@r.PspGagnes</b></MudTd>
+                    @if (!_figee)
+                    {
+                        <MudTd DataLabel="PSP" Style="text-align:center"><b>@r.PspGagnes</b></MudTd>
+                    }
                 </RowTemplate>
             </MudTable>
         }
@@ -161,9 +170,19 @@ else
     }
     else if (_equipeDomicile is not null && _equipeExterieur is not null)
     {
+        @if (_figee)
+        {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3" Icon="@Icons.Material.Filled.Autorenew">
+            Mode résurrection : les équipes ne changent pas. Le score et les actions
+            comptent au classement ; les blessures sont notées sans effet.
+        </MudAlert>
+        }
+        else
+        {
         <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3" Icon="@Icons.Material.Filled.Info">
             TD=@_bareme.ParTouchdown pts · Comp=@_bareme.ParPasse · Int=@_bareme.ParInterception · Élim=@_bareme.ParElimination@(_bareme.ParDeviation > 0 ? $" · Dév={_bareme.ParDeviation}" : "")@(_bareme.ParAgression > 0 ? $" · Agr={_bareme.ParAgression}" : "") · @DisplayHelpers.LabelMvp=@_bareme.BonusMvp — n'ajoutez que les joueurs ayant marqué des stats.
         </MudAlert>
+        }
 
         @if (_ligueAvecPaliers)
         {
@@ -210,7 +229,8 @@ else
                     <TableauSaisieJoueurs Lignes="_recordsDomicile" Disponibles="_availableDomicile" Domicile="true"
                                           PspCalcule="PspCalcules" EstMvp="@(l => l.EstMVP)"
                                           OnBasculerMvp="@(l => ToggleMvp(_recordsDomicile, l))"
-                                          OnAjouter="AjouterLigne" SuggestionsHaine="_suggestionsHaine" />
+                                          OnAjouter="AjouterLigne" SuggestionsHaine="_suggestionsHaine"
+                                          AvecPsp="!_figee" AvecHaine="!_figee" />
                 }
                 else
                 {
@@ -252,7 +272,10 @@ else
                                 @StatBlock("DÉVIATIONS", r.Deviations, v => r.Deviations = Math.Max(0, r.Deviations + v))
                                 @StatBlock("AGRESSIONS", r.Agressions, v => r.Agressions = Math.Max(0, r.Agressions + v))
                             </div>
-                            @PspSection(r)
+                            @if (!_figee)
+                            {
+                                @PspSection(r)
+                            }
                             @InjurySection(r)
                         </div>
                     </MudPaper>
@@ -280,7 +303,8 @@ else
                     <TableauSaisieJoueurs Lignes="_recordsExterieur" Disponibles="_availableExterieur" Domicile="false"
                                           PspCalcule="PspCalcules" EstMvp="@(l => l.EstMVP)"
                                           OnBasculerMvp="@(l => ToggleMvp(_recordsExterieur, l))"
-                                          OnAjouter="AjouterLigne" SuggestionsHaine="_suggestionsHaine" />
+                                          OnAjouter="AjouterLigne" SuggestionsHaine="_suggestionsHaine"
+                                          AvecPsp="!_figee" AvecHaine="!_figee" />
                 }
                 else
                 {
@@ -322,7 +346,10 @@ else
                                 @StatBlock("DÉVIATIONS", r.Deviations, v => r.Deviations = Math.Max(0, r.Deviations + v))
                                 @StatBlock("AGRESSIONS", r.Agressions, v => r.Agressions = Math.Max(0, r.Agressions + v))
                             </div>
-                            @PspSection(r)
+                            @if (!_figee)
+                            {
+                                @PspSection(r)
+                            }
                             @InjurySection(r)
                         </div>
                     </MudPaper>
@@ -339,7 +366,9 @@ else
 
         </MudGrid>
 
-        <!-- ─── Gains post-match ─── -->
+        <!-- ─── Gains post-match (aucun en mode résurrection) ─── -->
+        @if (!_figee)
+        {
         <MudPaper Elevation="1" Class="pa-4 mt-4 mb-4">
             <MudText Typo="Typo.subtitle2" Class="mb-3"><b>Gains post-match</b></MudText>
             <MudGrid Spacing="2">
@@ -367,8 +396,9 @@ else
                 </MudItem>
             </MudGrid>
         </MudPaper>
+        }
 
-        <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mb-4">
+        <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2" Class="mb-4 mt-4">
             <MudButton Href="/matchs" Variant="Variant.Text">Annuler</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Error"
                       StartIcon="@Icons.Material.Filled.Save"
@@ -392,6 +422,15 @@ else
     List<LigneSaisieJoueur> _recordsDomicile  = [];
     List<LigneSaisieJoueur> _recordsExterieur = [];
     ModeSaisieFeuille _mode = ModeSaisieFeuille.Cartes;
+
+    /// <summary>Ligue en mode résurrection : ni PSP, ni gains, ni Haine sur la feuille.</summary>
+    // Feuille existante : sa propre règle (la ligue a pu changer de mode depuis).
+    bool _figee => _match?.Feuille is { } f ? f.SansEffetEquipe
+                                            : DisplayHelpers.EquipesFigees(_match?.Division?.League);
+
+    static bool AUneAction(MatchPlayerRecord r) =>
+        r.Touchdowns + r.Passes + r.Interceptions + r.EliminationsInfligees + r.Deviations + r.Agressions > 0
+        || r.EstMVP || r.Blessure is not null;
 
     int _varFansDom;
     int _varFansExt;
@@ -575,7 +614,7 @@ else
                         }
                     </MudSelect>
                 }
-                @if (BlessureHelpers.PermetHaine(r.Blessure))
+                @if (!_figee && BlessureHelpers.PermetHaine(r.Blessure))
                 {
                     <SelecteurHaine Suggestions="_suggestionsHaine" Value="@r.HaineCible"
                                     ValueChanged="@(v => r.HaineCible = v)" Class="mt-2" />
@@ -758,7 +797,13 @@ else
             await MatchService.ConfirmerFeuilleCoachAsync(
                 _match.Id, _userId, _estCommissaire);
 
-            if (_estCoach)
+            if (_figee)
+            {
+                // Mode résurrection : pas d'après-match, le match est terminé.
+                Snackbar.Add("Match confirmé.", Severity.Success);
+                Nav.NavigateTo($"/matchs/{_match.Id}/detail");
+            }
+            else if (_estCoach)
             {
                 Snackbar.Add("Match confirmé — passez à votre après-match !", Severity.Success);
                 Nav.NavigateTo($"/matchs/{_match.Id}/apres-match");

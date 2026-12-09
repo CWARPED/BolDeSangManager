@@ -38,6 +38,16 @@ public class League
     public bool SaisieLibre { get; set; } = false;
 
     /// <summary>
+    /// Mode résurrection : l'équipe reste la même du premier au dernier match.
+    /// Une feuille compte pour le classement (score, actions, JPV) mais n'écrit
+    /// RIEN sur l'équipe : ni PSP, ni gains, ni fans, ni blessure appliquée, ni
+    /// Haine ; le match passe à « Terminé » dès la confirmation, sans
+    /// après-match. Indépendant du format. Modifiable jusqu'au lancement.
+    /// Voir CLAUDE.md « Mode résurrection ».
+    /// </summary>
+    public bool ModeResurrection { get; set; } = false;
+
+    /// <summary>
     /// Règlement de la ligue en markdown brut (R5). Rédigé par les commissaires,
     /// consultable par tous les participants et exportable en PDF.
     /// Le HTML brut est désactivé au rendu : voir MarkdownService.

@@ -104,9 +104,19 @@ else
             L'édition recalcule intégralement les stats d'équipes, PSP et blessures à partir des nouvelles données.
         </MudAlert>
 
+        @if (_figee)
+        {
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3 d-block">
+            Mode résurrection : les équipes ne changent pas. Le score et les actions
+            comptent au classement ; les blessures sont notées sans effet.
+        </MudText>
+        }
+        else
+        {
         <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3">
             PSP : TD=@_baremeXp.ParTouchdown pts | Passe=@_baremeXp.ParPasse pt | Interception=@_baremeXp.ParInterception pts | Élimination=@_baremeXp.ParElimination pts@(_baremeXp.ParDeviation > 0 ? $" | Déviation={_baremeXp.ParDeviation} pts" : "")@(_baremeXp.ParAgression > 0 ? $" | Agression={_baremeXp.ParAgression} pts" : "") | @DisplayHelpers.LabelMvp=@_baremeXp.BonusMvp pts
         </MudText>
+        }
 
         @*
             Cartes à steppers, identiques à la saisie initiale (Matchs/Feuille.razor).
@@ -128,7 +138,8 @@ else
             <TableauSaisieJoueurs Lignes="_editDomicile" Disponibles="_dispoDomicile" Domicile="true"
                                   PspCalcule="PspCalcules" EstMvp="@(l => EstMvp(l, true))"
                                   OnBasculerMvp="@(l => BasculerMvp(l, true))"
-                                  OnAjouter="AjouterLigne" SuggestionsHaine="_suggestionsHaine" />
+                                  OnAjouter="AjouterLigne" SuggestionsHaine="_suggestionsHaine"
+                                  AvecPsp="!_figee" AvecHaine="!_figee" />
         }
         else
         {
@@ -157,7 +168,8 @@ else
             <TableauSaisieJoueurs Lignes="_editExterieur" Disponibles="_dispoExterieur" Domicile="false"
                                   PspCalcule="PspCalcules" EstMvp="@(l => EstMvp(l, false))"
                                   OnBasculerMvp="@(l => BasculerMvp(l, false))"
-                                  OnAjouter="AjouterLigne" SuggestionsHaine="_suggestionsHaine" />
+                                  OnAjouter="AjouterLigne" SuggestionsHaine="_suggestionsHaine"
+                                  AvecPsp="!_figee" AvecHaine="!_figee" />
         }
         else
         {
@@ -176,7 +188,9 @@ else
             }
         }
 
-        <!-- Récap gains -->
+        <!-- Récap gains (aucun en mode résurrection) -->
+        @if (!_figee)
+        {
         <MudPaper Elevation="1" Class="pa-4 mb-4">
             <MudText Typo="Typo.subtitle2" Class="mb-3"><b>Gains post-match</b></MudText>
             <MudGrid>
@@ -202,6 +216,7 @@ else
                 </MudItem>
             </MudGrid>
         </MudPaper>
+        }
 
         @if (_ligueAvecPaliers)
         {
@@ -280,7 +295,10 @@ else
                     <MudTh Style="text-align:center">Dév</MudTh>
                     <MudTh Style="text-align:center">Agr</MudTh>
                     <MudTh Style="text-align:center">@DisplayHelpers.LabelMvp</MudTh>
-                    <MudTh Style="text-align:center">PSP</MudTh>
+                    @if (!_figee)
+                    {
+                        <MudTh Style="text-align:center">PSP</MudTh>
+                    }
                     <MudTh>Blessure</MudTh>
                 </HeaderContent>
                 <RowTemplate Context="r">
@@ -294,6 +312,8 @@ else
                     <MudTd DataLabel="Déviations" Style="text-align:center">@r.Deviations</MudTd>
                     <MudTd DataLabel="Agressions" Style="text-align:center">@r.Agressions</MudTd>
                     <MudTd DataLabel="@DisplayHelpers.LabelMvp" Style="text-align:center">@(r.EstMVP ? "★" : "")</MudTd>
+                    @if (!_figee)
+                    {
                     <MudTd DataLabel="PSP" Style="text-align:center">
                         @if (r.PspGagnes > 0)
                         {
@@ -304,6 +324,7 @@ else
                         }
                         else { <span>0</span> }
                     </MudTd>
+                    }
                     <MudTd DataLabel="Blessure">
                         @BlessureLabel(r.Blessure, r.StatAffectee)
                         @if (!string.IsNullOrEmpty(r.HaineCible))
@@ -395,6 +416,10 @@ else
     bool _modeEdition;
     bool _saving;
     ModeSaisieFeuille _mode = ModeSaisieFeuille.Cartes;
+
+    /// <summary>Ligue en mode résurrection : ni PSP, ni gains, ni Haine.</summary>
+    // Règle de la FEUILLE : la ligue a pu changer de mode depuis la saisie.
+    bool _figee => _match?.Feuille?.SansEffetEquipe == true;
 
     List<LigneSaisieJoueur> _editDomicile = [];
     List<LigneSaisieJoueur> _editExterieur = [];
@@ -630,7 +655,10 @@ else
                     @StatBlock("AGRESSIONS", r.Agressions, v => r.Agressions = Math.Max(0, r.Agressions + v))
                 </div>
 
-                @PspSection(r)
+                @if (!_figee)
+                {
+                    @PspSection(r)
+                }
 
                 <div style="border-top:1px solid rgba(255,255,255,0.08);margin-top:8px;padding-top:8px">
                     <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
@@ -655,7 +683,7 @@ else
                             </MudSelect>
                         }
 
-                        @if (BlessureHelpers.PermetHaine(r.Blessure))
+                        @if (!_figee && BlessureHelpers.PermetHaine(r.Blessure))
                         {
                             <SelecteurHaine Suggestions="_suggestionsHaine" Value="@r.HaineCible"
                                             ValueChanged="@(v => r.HaineCible = v)" />
