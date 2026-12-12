@@ -60,57 +60,11 @@ else
         </MudStack>
     </MudPaper>
 
-    @* ─── Améliorations ─────────────────────────────────────────────────── *@
+    @* ─── Améliorations : même composant que l'après-match ─────────────── *@
     <MudPaper Elevation="2" Class="pa-4 mb-4">
         <MudText Typo="Typo.subtitle1" Class="mb-1"><b>Améliorations disponibles</b></MudText>
-        @if (_joueursAmeliorables.Count == 0)
-        {
-            <MudText Typo="Typo.body2" Color="Color.Secondary">
-                Aucun joueur n'a assez d'PSP pour progresser.
-            </MudText>
-        }
-        else
-        {
-            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3 d-block">
-                Choisissez l'PSP dépensée pour chaque compétence, dans la limite de l'PSP
-                disponible. Principale +20 000 po de valeur, secondaire +40 000 po.
-            </MudText>
-            @foreach (var j in _joueursAmeliorables)
-            {
-                <MudPaper Elevation="0" Class="pa-3 mb-2" Style="background:rgba(255,255,255,0.03)">
-                    <MudText Typo="Typo.body2"><b>@j.Nom</b> — @j.PlayerPosition?.Nom
-                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined"
-                                 Style="height:18px;font-size:10px" Class="ml-2">
-                            @j.PointsStarPlayer PSP
-                        </MudChip>
-                    </MudText>
-                    <MudSelect T="int?" Label="Compétence" Variant="Variant.Outlined" Margin="Margin.Dense"
-                               Value="@(_choix.TryGetValue(j.Id, out var c) ? c.SkillId : null)"
-                               ValueChanged="@(v => DefinirSkill(j.Id, v))" Clearable="true" Class="mt-2">
-                        @foreach (var c in SkillsPour(j))
-                        {
-                            <MudSelectItem T="int?" Value="@((int?)c.Skill.Id)">
-                                @c.Skill.Nom (@(c.EstPrincipale ? "principale" : "secondaire"))
-                            </MudSelectItem>
-                        }
-                    </MudSelect>
-                    @if (_choix.TryGetValue(j.Id, out var ch) && ch.SkillId is not null)
-                    {
-                        <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center" Class="mt-2" Wrap="Wrap.Wrap">
-                            <MudNumericField T="int" Label="PSP dépensée" Min="1" Max="@j.PointsStarPlayer"
-                                             Value="@ch.Xp" ValueChanged="@(v => DefinirXp(j.Id, v))"
-                                             Variant="Variant.Outlined" Margin="Margin.Dense"
-                                             Style="max-width:130px" />
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                @(ch.EstPrincipale
-                                    ? "Principale — +20 000 po de valeur"
-                                    : "Secondaire — +40 000 po de valeur")
-                            </MudText>
-                        </MudStack>
-                    }
-                </MudPaper>
-            }
-        }
+        <ChoixAmeliorations @ref="_choixAmeliorations" Joueurs="_joueursAmeliorables"
+                            Competences="_skillsDisponibles" Bareme="_bareme" />
     </MudPaper>
 
     @* ─── Relances ──────────────────────────────────────────────────────── *@
@@ -155,8 +109,8 @@ else
     int _coutRelance;
     int _nouvellesRelances;
 
-    record Choix(int? SkillId, int Xp, bool EstPrincipale);
-    readonly Dictionary<int, Choix> _choix = [];
+    ChoixAmeliorations? _choixAmeliorations;
+    BaremeAmelioration _bareme = BaremeAmelioration.ParDefaut();
 
     int _maxRelancesAchetables =>
         _plafondRelances is int p ? Math.Max(0, p - ((_equipe is null ? 0 : BolDeSangManager.Services.StaffService.QuantiteRelances(_equipe)))) : 20;
@@ -180,11 +134,12 @@ else
 
             _joueursAmeliorables = _equipe.Joueurs
                 .Where(j => !j.EstMort && !j.EstRetraite && j.PointsStarPlayer > 0)
-                .OrderBy(j => j.Numero)
+                .OrderByDescending(j => j.PointsStarPlayer).ThenBy(j => j.Numero)
                 .ToList();
 
             _skillsDisponibles = await TeamService.GetCompetencesAsync(
                 rulesVersionId: _ligue.RulesVersionId);
+            _bareme = BaremeAmelioration.DeVersion(_equipe.League?.RulesVersion);
 
             var typeRelances = (await StaffService.GetStaffLigueAsync(LigueId, actifsSeulement: true))
                 .FirstOrDefault(s => s.Nom == StaffService.NomRelances);
@@ -197,47 +152,19 @@ else
         }
     }
 
-    /// <summary>
-    /// Compétences proposées pour ce joueur : mêmes règles d'accès que
-    /// l'après-match classique (accès du poste, hors-accès exclus).
-    /// </summary>
-    IEnumerable<AccesCompetencesHelpers.CompetenceProposee> SkillsPour(TeamPlayer j) =>
-        AccesCompetencesHelpers.Filtrer(
-            _skillsDisponibles,
-            j.PlayerPosition?.AccesCategories?.ToList() ?? [],
-            inclureHorsAcces: false);
-
-    void DefinirSkill(int joueurId, int? skillId)
-    {
-        if (skillId is null) { _choix.Remove(joueurId); return; }
-
-        // Principale ou secondaire découle de l'accès du poste, pas d'un choix
-        // du coach : on reprend la nature calculée par AccesCompetencesHelpers.
-        var joueur = _joueursAmeliorables.FirstOrDefault(j => j.Id == joueurId);
-        var principale = joueur is not null
-            && SkillsPour(joueur).FirstOrDefault(c => c.Skill.Id == skillId)?.EstPrincipale == true;
-
-        var existant = _choix.TryGetValue(joueurId, out var c) ? c : new Choix(null, 1, principale);
-        _choix[joueurId] = existant with { SkillId = skillId, EstPrincipale = principale };
-    }
-
-    void DefinirXp(int joueurId, int psp)
-    {
-        if (_choix.TryGetValue(joueurId, out var c)) _choix[joueurId] = c with { Xp = psp };
-    }
-
     async Task Valider()
     {
         _saving = true;
         try
         {
-            var competences = _choix
-                .Where(kv => kv.Value.SkillId is not null)
-                .Select(kv => (kv.Key, kv.Value.SkillId!.Value, kv.Value.EstPrincipale, kv.Value.Xp))
-                .ToList();
+            if (_choixAmeliorations?.Erreur() is { } erreur)
+            {
+                Snackbar.Add(erreur, Severity.Warning);
+                return;
+            }
 
             await LeagueService.ValiderApresMatchReposAsync(
-                LigueId, TeamId, competences, [], _nouvellesRelances, TeamService);
+                LigueId, TeamId, _choixAmeliorations?.Choix() ?? [], [], _nouvellesRelances, TeamService);
 
             Snackbar.Add("Phase de repos validée.", Severity.Success);
             Nav.NavigateTo($"/ligues/{LigueId}");

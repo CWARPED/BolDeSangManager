@@ -125,68 +125,16 @@ else
         </MudStack>
     </MudPaper>
 
-    <!-- Section 1 : Compétences -->
-    @if (_ameliorations.Any())
+    <!-- Section 1 : Améliorations (plusieurs par joueur, tout l'effectif) -->
+    @if (_joueursAmeliorables.Any())
     {
         <MudPaper Elevation="2" Class="pa-4 mb-4" Style="border-left:4px solid #ff9800">
             <MudText Typo="Typo.subtitle1" Class="mb-1">
                 <MudIcon Icon="@Icons.Material.Filled.TrendingUp" Color="Color.Warning" Class="mr-1" />
                 <b>Améliorations disponibles</b>
             </MudText>
-            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3 d-block">
-                Le coach choisit l'PSP dépensée pour chaque compétence, dans la limite de l'PSP disponible du joueur.
-                Principale +20 000 po de valeur, secondaire +40 000 po.
-            </MudText>
-            @foreach (var a in _ameliorations)
-            {
-                <MudPaper Outlined="true" Class="pa-3 mb-2">
-                    <MudGrid>
-                        <MudItem xs="12" sm="4">
-                            <MudText><b>@a.NomJoueur</b></MudText>
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                @a.NomPoste — <b>@a.PspTotal PSP</b> disponibles
-                            </MudText>
-                            @if (a.Joueur is not null)
-                            {
-                                <CaracteristiquesJoueur Joueur="a.Joueur" OnCompetenceClick="OuvrirCompetence" />
-                            }
-                        </MudItem>
-                        <MudItem xs="12" sm="4">
-                            <MudSelect Value="a.SkillId" T="int?" Label="Compétence"
-                                       ValueChanged="@(v => ChoisirCompetence(a, v))"
-                                       Variant="Variant.Outlined" Clearable="true" Margin="Margin.Dense">
-                                <MudSelectItem T="int?" Value="@((int?)null)">— Aucune —</MudSelectItem>
-                                @foreach (var c in Proposees(a))
-                                {
-                                    <MudSelectItem T="int?" Value="@((int?)c.Skill.Id)">
-                                        @Etiquette(c)
-                                    </MudSelectItem>
-                                }
-                            </MudSelect>
-                            <MudCheckBox @bind-Value="a.HorsAcces" Size="Size.Small" Dense="true"
-                                         Color="Color.Warning"
-                                         Label="Autoriser hors accès du poste" />
-                        </MudItem>
-                        <MudItem xs="12" sm="2">
-                            <MudNumericField @bind-Value="a.PspDepensee" Label="PSP dépensée"
-                                             Min="0" Max="@a.PspTotal"
-                                             Variant="Variant.Outlined" Margin="Margin.Dense"
-                                             Disabled="@(a.SkillId is null)"
-                                             HelperText="@(a.SkillId is null ? null : $"reste {a.PspTotal - a.PspDepensee}")" />
-                        </MudItem>
-                        <MudItem xs="12" sm="2">
-                            @if (a.SkillId is not null)
-                            {
-                                <MudChip T="string" Size="Size.Small"
-                                         Color="@(a.EstPrincipale ? Color.Warning : Color.Default)"
-                                         Icon="@(a.EstPrincipale ? Icons.Material.Filled.Star : Icons.Material.Filled.StarBorder)">
-                                    @(a.EstPrincipale ? "Principale" : "Secondaire") @LibelleHausse(a.EstPrincipale, EstEliteChoisie(a))
-                                </MudChip>
-                            }
-                        </MudItem>
-                    </MudGrid>
-                </MudPaper>
-            }
+            <ChoixAmeliorations @ref="_choixAmeliorations" Joueurs="_joueursAmeliorables"
+                                Competences="_skills" Bareme="_bareme" OnCompetenceClick="OuvrirCompetence" />
         </MudPaper>
     }
 
@@ -436,7 +384,12 @@ else
     Skill? _competenceAffichee;
     void OuvrirCompetence(Skill s) => _competenceAffichee = s;
     void FermerCompetence() => _competenceAffichee = null;
-    List<AmeliorationData> _ameliorations = [];
+    /// <summary>
+    /// Tout l'effectif actif ayant des PSP (LRB) — pas seulement les joueurs de
+    /// la feuille, qui ne porte que ceux qui ont agi pendant le match.
+    /// </summary>
+    List<TeamPlayer> _joueursAmeliorables = [];
+    ChoixAmeliorations? _choixAmeliorations;
     List<RecrueData> _recrutesEnAttente = [];
 
     // Recrutement gratuit (« Maîtres de la Non-Vie »). Appliqué IMMÉDIATEMENT,
@@ -530,24 +483,10 @@ else
             _numerosGratuit.TryAdd(p.Id, 1);
         }
 
-        _ameliorations = _match.Feuille?.RecordsJoueurs
-            .Where(r => r.TeamPlayer is not null
-                     && r.EstCoteDomicile == _estDomicile
-                     && r.TeamPlayer.PointsStarPlayer > 0)
-            .OrderByDescending(r => r.TeamPlayer!.PointsStarPlayer)
-            .Select(r => new AmeliorationData
-            {
-                TeamPlayerId = r.TeamPlayerId,
-                NomJoueur    = r.TeamPlayer!.Nom,
-                NomPoste     = r.TeamPlayer.PlayerPosition?.Nom ?? "",
-                Joueur       = r.TeamPlayer,
-                PspTotal     = r.TeamPlayer.PointsStarPlayer,
-                Acces        = r.TeamPlayer.PlayerPosition?.AccesCategories?.ToList() ?? [],
-                // Le coût proposé dépend du rang : la 6e amélioration coûte
-                // beaucoup plus cher que la 1re (LRB, Tableau des Améliorations).
-                RangProchaineAmelioration = r.TeamPlayer.Improvements.Count + 1,
-            })
-            .ToList() ?? [];
+        _joueursAmeliorables = _equipe.Joueurs
+            .Where(j => !j.EstMort && !j.EstRetraite && j.PointsStarPlayer > 0)
+            .OrderByDescending(j => j.PointsStarPlayer).ThenBy(j => j.Numero)
+            .ToList();
 
         foreach (var pos in _postesDisponibles)
         {
@@ -592,102 +531,10 @@ else
     public void Dispose() => Notifications.MatchModifie -= SurMatchModifieAsync;
 
     /// <summary>
-    /// Libellé d'une compétence dans la liste (R7). MudSelect ne rend pas
-    /// correctement les MudListSubheader dans son popover : on porte donc
-    /// l'information de groupe directement dans le texte de l'item.
-    /// </summary>
-    /// <summary>
-    /// Étiquette d'un item de la liste. `Etiquette` est appelée depuis le rendu :
-    /// elle ne peut pas être statique puisqu'elle interpole le barème résolu.
-    /// </summary>
-    string Etiquette(AccesCompetencesHelpers.CompetenceProposee c)
-    {
-        var cat = c.Skill.SkillCategoryDef?.Nom ?? "?";
-        var elite = c.Skill.EstElite ? " ⭐" : "";
-        // Hausse interpolée depuis le barème de la version, jamais écrite en dur :
-        // une ligue au barème ajusté verrait sinon un montant faux.
-        var marque = c.HorsAcces
-            ? "⚠ hors accès"
-            : $"{(c.EstPrincipale ? "principal" : "secondaire")} {LibelleHausse(c.EstPrincipale, c.Skill.EstElite)}";
-        return $"{c.Skill.Nom}{elite}  —  {cat} · {marque}";
-    }
-
-    // R7 — listes proposées, calculées hors du rendu du MudSelect
-    List<AccesCompetencesHelpers.CompetenceProposee> Proposees(AmeliorationData a) =>
-        AccesCompetencesHelpers.Filtrer(_skills, a.Acces, a.HorsAcces,
-            a.Joueur?.Competences.Select(c => c.SkillId));
-
-    List<AccesCompetencesHelpers.CompetenceProposee> Principales(AmeliorationData a) =>
-        Proposees(a).Where(c => !c.HorsAcces && c.EstPrincipale).ToList();
-
-    List<AccesCompetencesHelpers.CompetenceProposee> Secondaires(AmeliorationData a) =>
-        Proposees(a).Where(c => !c.HorsAcces && !c.EstPrincipale).ToList();
-
-    List<AccesCompetencesHelpers.CompetenceProposee> HorsAcces(AmeliorationData a) =>
-        Proposees(a).Where(c => c.HorsAcces).ToList();
-
-    /// <summary>
-    /// Sélection d'une compétence (R7) : le caractère principal / secondaire est
-    /// <b>déduit</b> des accès du poste, il n'est plus coché à la main. Une
-    /// compétence prise hors accès compte comme secondaire (hausse +40k).
-    /// </summary>
-    void ChoisirCompetence(AmeliorationData a, int? skillId)
-    {
-        a.SkillId = skillId;
-
-        if (skillId is null) { a.EstPrincipale = false; return; }
-
-        var skill = _skills.FirstOrDefault(s => s.Id == skillId.Value);
-        a.EstPrincipale = skill is not null
-                       && AccesCompetencesHelpers.EstAccesPrincipal(skill, a.Acces);
-
-        // Coût PROPOSÉ par le barème de la version, jamais imposé : le coach
-        // corrige à la main, comme pour l'PSP de la feuille de match.
-        //
-        // ⚠️ On ne réécrit que si le coach n'a pas déjà saisi une valeur qui
-        // DIVERGE de la proposition : sinon changer de compétence écraserait sa
-        // correction, et « pincer » toutes les lignes les figerait toutes.
-        var proposition = CoutPropose(a);
-        if (a.PspDepensee == 0 || a.PspDepensee == a.DernierePropositon)
-            a.PspDepensee = Math.Min(proposition, a.PspTotal);
-
-        a.DernierePropositon = proposition;
-    }
-
-    /// <summary>
-    /// Coût en PSP proposé pour la PROCHAINE amélioration de ce joueur : il
-    /// dépend du RANG (nombre d'améliorations déjà prises + 1) et du type.
-    /// </summary>
-    int CoutPropose(AmeliorationData a)
-    {
-        var type = a.EstPrincipale
-            ? ImprovementType.SelectionPrimaire
-            : ImprovementType.SelectionSecondaire;
-
-        return _bareme.CoutPsp(type, a.RangProchaineAmelioration);
-    }
-
-    /// <summary>La compétence choisie est-elle marquée « Élite » ?</summary>
-    bool EstEliteChoisie(AmeliorationData a) =>
-        a.SkillId is int id && _skills.FirstOrDefault(s => s.Id == id)?.EstElite == true;
-
-    /// <summary>
-    /// Barème d'amélioration de la version de règles de la ligue : hausses de
-    /// valeur et coûts en PSP. Résolu une fois au chargement.
-    ///
-    /// ⚠️ Sert à INTERPOLER les libellés (« principal +20k ») plutôt que de les
-    /// écrire en dur : dès que le barème devient configurable, un texte figé
-    /// ment au coach. Même règle que les bandeaux du barème de PSP.
+    /// Barème d'amélioration de la version de règles de la ligue : coûts en PSP
+    /// proposés et hausses de valeur affichées. Résolu une fois au chargement.
     /// </summary>
     BaremeAmelioration _bareme = BaremeAmelioration.ParDefaut();
-
-    /// <summary>Hausse de valeur affichée pour une compétence, selon son accès.</summary>
-    string LibelleHausse(bool estPrincipale, bool estElite)
-    {
-        var type = estPrincipale ? ImprovementType.SelectionPrimaire : ImprovementType.SelectionSecondaire;
-        var montant = _bareme.Hausse(type, null, estElite);
-        return $"+{montant / 1000}k";
-    }
 
     bool DejaValide() => _match?.Feuille is { } f
         && (_estDomicile ? f.ApresMatchDomicileValide : f.ApresMatchExterieurValide);
@@ -768,10 +615,12 @@ else
         _saving = true;
         try
         {
-            var competences = _ameliorations
-                .Where(a => a.SkillId.HasValue)
-                .Select(a => (a.TeamPlayerId, a.SkillId!.Value, a.EstPrincipale, a.PspDepensee))
-                .ToList();
+            if (_choixAmeliorations?.Erreur() is { } erreur)
+            {
+                Snackbar.Add(erreur, Severity.Warning);
+                return;
+            }
+            var ameliorations = _choixAmeliorations?.Choix() ?? [];
 
             var nouveauxJoueurs = _recrutesEnAttente
                 .Select(r => (r.PositionId, r.Nom, r.Numero))
@@ -779,7 +628,7 @@ else
 
             await MatchService.ValiderApresMatchCoachAsync(
                 Id, _equipe.Id,
-                competences,
+                ameliorations,
                 nouveauxJoueurs,
                 _nouvellesRelances,
                 TeamService,
@@ -808,39 +657,6 @@ else
         SkillCategory.Scelerate => "Scélérate (S)",
         _                       => c.ToString()
     };
-
-    sealed class AmeliorationData
-    {
-        public int    TeamPlayerId { get; set; }
-        public string NomJoueur   { get; set; } = "";
-        public string NomPoste    { get; set; } = "";
-        /// <summary>Joueur complet (stats + compétences actuelles) pour le rappel d'état.</summary>
-        public TeamPlayer? Joueur  { get; set; }
-        public int    PspTotal    { get; set; }
-        public int?   SkillId     { get; set; }
-        /// <summary>Déduit des accès du poste depuis R7 — plus coché à la main.</summary>
-        public bool   EstPrincipale { get; set; } = true;
-        /// <summary>Accès de catégorie du poste du joueur (R7).</summary>
-        public List<PlayerPositionCategoryAccess> Acces { get; set; } = [];
-        /// <summary>Case « hors accès » : réaffiche toutes les compétences (R7).</summary>
-        public bool   HorsAcces   { get; set; }
-        /// <summary>PSP que le coach choisit de dépenser pour cette amélioration (R4).</summary>
-        public int    PspDepensee  { get; set; }
-
-        /// <summary>
-        /// Rang de la PROCHAINE amélioration de ce joueur (1 = première).
-        /// Détermine le coût proposé : le LRB rend chaque amélioration plus
-        /// chère que la précédente.
-        /// </summary>
-        public int    RangProchaineAmelioration { get; set; } = 1;
-
-        /// <summary>
-        /// Dernier coût proposé par le barème. Sert à distinguer « le coach n'a
-        /// pas touché au champ » de « il a corrigé volontairement » : sans ce
-        /// témoin, changer de compétence écraserait une correction manuelle.
-        /// </summary>
-        public int    DernierePropositon { get; set; }
-    }
 
     sealed class RecrueData
     {
