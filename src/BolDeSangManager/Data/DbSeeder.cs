@@ -46,6 +46,7 @@ public static class DbSeeder
         // descriptives pour toujours. On les complète ici, une seule fois.
         await ActiverComportementsAutomatiquesAsync(db, logger);
         await NettoyerLiguesAnglaisesAsync(db, logger);
+        await AttribuerCouleursLiguesAsync(db, logger);
         await SeedCoupsDePouceEtStarPlayersAsync(db, logger);
 
         await SeedAdminUserAsync(userManager, config, logger);
@@ -121,6 +122,24 @@ public static class DbSeeder
     /// Les rattachements de races partent en cascade avec la ligue supprimée ;
     /// l'équivalent français porte déjà les mêmes, rien n'est perdu.
     /// </summary>
+    /// <summary>
+    /// Couleur de calendrier pour les ligues qui n'en ont pas (ligues antérieures
+    /// à la fonctionnalité). Ne remplit que les VIDES : une fois colorée, une
+    /// ligue n'est plus jamais touchée — ni une couleur choisie par un
+    /// commissaire écrasée. Après le premier démarrage, ne trouve plus rien.
+    /// Pourquoi pas la seule teinte dérivée de l'Id : avec une dizaine de
+    /// ligues actives, des Id éloignés tombent sur des teintes voisines (trois
+    /// jaunes/orangés constatés sur la base de dev).
+    /// </summary>
+    public static async Task AttribuerCouleursLiguesAsync(ApplicationDbContext db, ILogger logger)
+    {
+        if (!await db.Leagues.AnyAsync(l => l.Couleur == null)) return;
+        var ligues = await db.Leagues.ToListAsync();
+        var n = Helpers.CouleursLigue.AttribuerManquantes(ligues);
+        await db.SaveChangesAsync();
+        logger.LogInformation("Couleurs de calendrier attribuées à {N} ligue(s)", n);
+    }
+
     private static async Task NettoyerLiguesAnglaisesAsync(
         ApplicationDbContext db, ILogger logger)
     {

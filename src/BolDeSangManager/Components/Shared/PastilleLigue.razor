@@ -1,0 +1,12 @@
+@using BolDeSangManager.Helpers
+@* Pastille de la couleur d'une ligue (calendrier : liste mobile, détail du jour).
+   Le nom de la ligue est en infobulle : il n'y a pas de légende (choix produit). *@
+@if (Ligue is not null)
+{
+    <span title="@Ligue.Nom"
+          style="display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle; background:@CouleursLigue.Effective(Ligue)"></span>
+}
+
+@code {
+    [Parameter] public League? Ligue { get; set; }
+}

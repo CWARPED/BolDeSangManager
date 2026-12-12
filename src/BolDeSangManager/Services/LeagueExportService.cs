@@ -315,6 +315,7 @@ public class LeagueExportService(
             Reglement: ligue.Reglement,
             SaisieLibre: ligue.SaisieLibre,
             ModeResurrection: ligue.ModeResurrection,
+            Couleur: ligue.Couleur,
             NombreEquipesPlayoff: ligue.NombreEquipesPlayoff,
             Equipes: equipes,
             Matchs: matchs
@@ -436,6 +437,8 @@ public class LeagueExportService(
             Reglement         = dto.Reglement         ?? string.Empty,
             SaisieLibre       = dto.SaisieLibre       ?? false,
             ModeResurrection  = dto.ModeResurrection  ?? false,
+            // Couleur illisible ou absente (ancien fichier) : null ⇒ couleur dérivée.
+            Couleur           = BolDeSangManager.Helpers.CouleursLigue.Normaliser(dto.Couleur),
             NombreEquipesPlayoff = dto.NombreEquipesPlayoff,
             Statut = LeagueStatus.Termine,
             CreeLe = DateTime.UtcNow
@@ -736,7 +739,8 @@ record LeagueExportDto(
     bool? ModeBrouillard = null,
     string? Reglement = null,  // règlement markdown (R5), optionnel = rétrocompat
     bool? SaisieLibre = null,  // #29, absent des anciens fichiers = ligue classique
-    bool? ModeResurrection = null // absent des anciens fichiers = équipes qui évoluent
+    bool? ModeResurrection = null, // absent des anciens fichiers = équipes qui évoluent
+    string? Couleur = null // couleur du calendrier, absente des anciens fichiers
 );
 
 record PalierPointsExportDto(

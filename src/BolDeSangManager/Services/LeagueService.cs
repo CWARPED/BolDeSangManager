@@ -121,6 +121,17 @@ public class LeagueService(
             BaremePoints.DeVersion(versionBareme).AppliquerA(ligue);
         }
 
+        // Couleur du calendrier : la teinte la plus éloignée de celles des ligues
+        // en cours. Le commissaire la change ensuite par DefinirCouleurAsync.
+        if (CouleursLigue.Normaliser(ligue.Couleur) is { } choisie)
+            ligue.Couleur = choisie;
+        else
+        {
+            var actives = await db.Leagues.AsNoTracking()
+                .Where(l => l.Statut != LeagueStatus.Termine).ToListAsync();
+            ligue.Couleur = CouleursLigue.Proposer(actives.Select(CouleursLigue.Effective));
+        }
+
         db.Leagues.Add(ligue);
         await db.SaveChangesAsync();
 
@@ -997,6 +1008,28 @@ public class LeagueService(
 
         logger.LogInformation("Ligue id={LigueId} : règlement mis à jour par {UserId} ({Taille} caractères)",
             ligueId, userId, ligue.Reglement.Length);
+    }
+
+    /// <summary>
+    /// Change la couleur de la ligue sur le calendrier, à tout moment (y compris
+    /// saison lancée : ModifierLigueAsync refuse tout dès EnCours). Réservé à
+    /// ceux qui gèrent la ligue ; la valeur postée est normalisée ici.
+    /// </summary>
+    public async Task DefinirCouleurAsync(int ligueId, string couleur, string userId)
+    {
+        if (!await authService.PeutGererLigueAsync(userId, ligueId))
+            throw new UnauthorizedAccessException("Seul un commissaire peut modifier ce réglage.");
+
+        var normalisee = CouleursLigue.Normaliser(couleur)
+            ?? throw new InvalidOperationException("Couleur invalide (format attendu : #RRGGBB).");
+
+        var ligue = await db.Leagues.FirstOrDefaultAsync(l => l.Id == ligueId)
+            ?? throw new InvalidOperationException("Ligue introuvable");
+
+        ligue.Couleur = normalisee;
+        await db.SaveChangesAsync();
+
+        logger.LogInformation("Ligue id={LigueId} : couleur {Couleur} par {UserId}", ligueId, normalisee, userId);
     }
 
     /// <summary>
