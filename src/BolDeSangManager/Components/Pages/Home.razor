@@ -397,7 +397,7 @@
                             <MudListItem OnClick="@(() => Nav.NavigateTo($"/ligues/{ligue.Id}"))">
                                 <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
                                     <div>
-                                        <MudText Typo="Typo.body1"><b>@ligue.Nom</b></MudText>
+                                        <MudText Typo="Typo.body1"><PastilleLigue Ligue="ligue" /><b>@ligue.Nom</b></MudText>
                                         <MudText Typo="Typo.caption" Color="Color.Secondary">
                                             @ligue.Game?.Nom — @ligue.RulesVersion?.Nom
                                         </MudText>
