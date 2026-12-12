@@ -923,8 +923,9 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
     /// Applique une amélioration à un joueur en débitant sa cagnotte d'XP (R4).
     ///
     /// Depuis R4 les paliers LRB (6/16/31…) ne commandent plus les améliorations :
-    /// le coach saisit lui-même l'XP qu'il consomme, et peut prendre autant
-    /// d'améliorations que sa cagnotte le permet.
+    /// le coach saisit lui-même l'XP qu'il consomme, et peut prendre plusieurs
+    /// améliorations tant que sa cagnotte le permet — dans les limites LRB
+    /// (<see cref="LimitesAmelioration"/> : 6 au plus, +2 par caractéristique).
     /// </summary>
     /// <param name="pspDepensee">XP retirée de la cagnotte. Doit être &gt; 0 et ≤ XP disponible.</param>
     public async Task AppliquerAmeliorationAsync(
@@ -937,8 +938,22 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
     {
         var joueur = await db.TeamPlayers
             .Include(j => j.Improvements)
+            .Include(j => j.PlayerPosition).ThenInclude(p => p.CompetencesDepart)
+            .Include(j => j.Competences)
             .FirstOrDefaultAsync(j => j.Id == joueurId)
             ?? throw new InvalidOperationException("Joueur introuvable");
+
+        // Limites LRB (p.58) : vérifiées ICI, l'écran ne fait que griser.
+        if (LimitesAmelioration.RefusNombre(joueur) is { } refusNombre)
+            throw new InvalidOperationException(refusNombre);
+        if (statAmelioree is AffectedStat st && LimitesAmelioration.RefusCarac(joueur, st) is { } refusCarac)
+            throw new InvalidOperationException(refusCarac);
+        // « Un joueur ne peut pas choisir une Compétence qu'il a déjà. » Garde
+        // indispensable depuis que l'écran permet plusieurs lignes par joueur.
+        if (skillId is int sid
+            && (joueur.Competences.Any(c => c.SkillId == sid)
+                || joueur.PlayerPosition.CompetencesDepart.Any(c => c.SkillId == sid)))
+            throw new InvalidOperationException($"{joueur.Nom} possède déjà cette compétence.");
 
         if (pspDepensee <= 0)
             throw new InvalidOperationException("L'XP dépensée doit être supérieure à zéro.");

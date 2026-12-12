@@ -1,0 +1,234 @@
+@using BolDeSangManager.Helpers
+@using BolDeSangManager.Services
+@* Choix des améliorations d'un après-match ou d'une phase de repos (LRB p.57-58).
+   Partagé par Matchs/ApresMatch.razor et Ligues/PhaseRepos.razor : deux écrans
+   qui saisissent la même chose ne doivent pas s'apprendre deux fois.
+
+   Un joueur peut prendre PLUSIEURS améliorations — compétences et
+   caractéristiques — tant que ses PSP le permettent. Chaque ligne a son rang
+   (le coût LRB monte à chaque amélioration) et un coût PSP proposé, corrigeable.
+   Les limites LRB sont grisées ici mais VÉRIFIÉES par le service. *@
+
+@if (Joueurs.Count == 0)
+{
+    <MudText Typo="Typo.body2" Color="Color.Secondary">Aucun joueur n'a de PSP à dépenser.</MudText>
+}
+else
+{
+    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-3 d-block">
+        Plusieurs améliorations par joueur, dans la limite de ses PSP. Coût proposé selon le rang, corrigeable.
+    </MudText>
+    @foreach (var j in Joueurs)
+    {
+        var lignes = Lignes(j);
+        var reste = Reste(j);
+        <MudPaper Outlined="true" Class="pa-3 mb-2">
+            <MudText><b>@j.Nom</b></MudText>
+            <MudText Typo="Typo.caption" Color="Color.Secondary">
+                @j.PlayerPosition?.Nom — <b>@j.PointsStarPlayer PSP</b>
+                @if (lignes.Count > 0)
+                {
+                    <span style="@(reste < 0 ? "color:var(--mud-palette-error)" : "")"> · reste <b>@reste</b></span>
+                }
+            </MudText>
+            <CaracteristiquesJoueur Joueur="j" OnCompetenceClick="OnCompetenceClick" />
+
+            @for (int i = 0; i < lignes.Count; i++)
+            {
+                var l = lignes[i];
+                @* @key : sans lui, retirer une ligne du milieu laisse Blazor réutiliser
+                   les MudSelect par POSITION et la ligne suivante affiche l'ancien choix. *@
+                <MudStack @key="l" Row="true" Spacing="2" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mt-2">
+                    @if (l.EstCarac)
+                    {
+                        <MudSelect T="AffectedStat?" Value="l.Stat" Label="Caractéristique"
+                                   ValueChanged="@(v => ChoisirStat(j, l, v))"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:150px; flex:1">
+                            @foreach (var s in LimitesAmelioration.Stats)
+                            {
+                                var refus = RefusStat(j, l, s);
+                                <MudSelectItem T="AffectedStat?" Value="@((AffectedStat?)s)" Disabled="@(refus is not null)">
+                                    +1 @LimitesAmelioration.Abrev(s) (@HausseStat(s))@(refus is null ? "" : " — max")
+                                </MudSelectItem>
+                            }
+                        </MudSelect>
+                    }
+                    else
+                    {
+                        <div style="min-width:180px; flex:1">
+                            <MudSelect T="int?" Value="l.SkillId" Label="Compétence"
+                                       ValueChanged="@(v => ChoisirCompetence(j, l, v))"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense">
+                                @foreach (var c in Proposees(j, l))
+                                {
+                                    <MudSelectItem T="int?" Value="@((int?)c.Skill.Id)">@Etiquette(c)</MudSelectItem>
+                                }
+                            </MudSelect>
+                            <MudCheckBox @bind-Value="l.HorsAcces" Size="Size.Small" Dense="true"
+                                         Color="Color.Warning" Label="Hors accès du poste" />
+                        </div>
+                    }
+                    @* PSP et croix restent ensemble : sur téléphone, la croix seule
+                       passait à la ligne sous la case « hors accès ». *@
+                    <div style="display:flex; align-items:center; gap:4px">
+                        <MudNumericField T="int" Value="l.Psp" ValueChanged="@(v => { l.Psp = v; })"
+                                         Label="PSP" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                         Style="width:90px" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
+                                       title="Retirer" OnClick="@(() => Retirer(j, l))" />
+                    </div>
+                </MudStack>
+            }
+
+            @{
+                var refusNombre = LimitesAmelioration.RefusNombre(j, lignes.Count);
+                var plusDePsp = reste <= 0;
+            }
+            <MudStack Row="true" Spacing="1" Class="mt-1">
+                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Add"
+                           Disabled="@(refusNombre is not null || plusDePsp)"
+                           OnClick="@(() => Ajouter(j, carac: false))">Compétence</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Add"
+                           Disabled="@(refusNombre is not null || plusDePsp || !LimitesAmelioration.Stats.Any(s => RefusStat(j, null, s) is null))"
+                           OnClick="@(() => Ajouter(j, carac: true))">Caractéristique</MudButton>
+            </MudStack>
+            @if (refusNombre is not null && lignes.Count == 0)
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary">@refusNombre</MudText>
+            }
+        </MudPaper>
+    }
+}
+
+@code {
+    /// <summary>Joueurs actifs ayant des PSP (améliorations, poste et compétences chargés).</summary>
+    [Parameter, EditorRequired] public List<TeamPlayer> Joueurs { get; set; } = [];
+
+    /// <summary>Compétences de la version de règles de la ligue (catégorie chargée).</summary>
+    [Parameter, EditorRequired] public List<Skill> Competences { get; set; } = [];
+
+    [Parameter] public BaremeAmelioration Bareme { get; set; } = BaremeAmelioration.ParDefaut();
+
+    [Parameter] public EventCallback<Skill> OnCompetenceClick { get; set; }
+
+    sealed class Ligne
+    {
+        public bool EstCarac { get; init; }
+        public int? SkillId { get; set; }
+        public bool EstPrincipale { get; set; }
+        public bool HorsAcces { get; set; }
+        public AffectedStat? Stat { get; set; }
+        public int Psp { get; set; }
+        /// <summary>Dernier coût proposé : distingue « pas touché » de « corrigé à la main ».</summary>
+        public int Proposition { get; set; }
+        public bool Complete => EstCarac ? Stat is not null : SkillId is not null;
+    }
+
+    readonly Dictionary<int, List<Ligne>> _lignes = [];
+
+    List<Ligne> Lignes(TeamPlayer j) =>
+        _lignes.TryGetValue(j.Id, out var l) ? l : _lignes[j.Id] = [];
+
+    int Reste(TeamPlayer j) => j.PointsStarPlayer - Lignes(j).Where(l => l.Complete).Sum(l => l.Psp);
+
+    // ── Lecture par le parent ────────────────────────────────────────────────
+
+    /// <summary>Améliorations complètes, dans l'ordre de saisie (le rang en dépend).</summary>
+    public List<AmeliorationChoisie> Choix() =>
+        Joueurs.SelectMany(j => Lignes(j).Where(l => l.Complete).Select(l => l.EstCarac
+                ? AmeliorationChoisie.Caracteristique(j.Id, l.Stat!.Value, l.Psp)
+                : AmeliorationChoisie.Competence(j.Id, l.SkillId!.Value, l.EstPrincipale, l.Psp)))
+            .ToList();
+
+    /// <summary>Premier problème bloquant, ou null : le parent l'affiche au lieu d'appeler le service.</summary>
+    public string? Erreur()
+    {
+        foreach (var j in Joueurs)
+        {
+            if (Reste(j) < 0) return $"{j.Nom} : PSP insuffisants ({j.PointsStarPlayer} disponibles).";
+            if (Lignes(j).Any(l => l.Complete && l.Psp <= 0)) return $"{j.Nom} : chaque amélioration doit coûter au moins 1 PSP.";
+        }
+        return null;
+    }
+
+    // ── Édition ──────────────────────────────────────────────────────────────
+
+    void Ajouter(TeamPlayer j, bool carac)
+    {
+        Lignes(j).Add(new Ligne { EstCarac = carac, EstPrincipale = true });
+        Reproposer(j);
+    }
+
+    void Retirer(TeamPlayer j, Ligne l)
+    {
+        Lignes(j).Remove(l);
+        Reproposer(j);   // les lignes suivantes changent de rang
+    }
+
+    void ChoisirStat(TeamPlayer j, Ligne l, AffectedStat? s)
+    {
+        l.Stat = s;
+        Reproposer(j);
+    }
+
+    void ChoisirCompetence(TeamPlayer j, Ligne l, int? skillId)
+    {
+        l.SkillId = skillId;
+        var skill = skillId is int id ? Competences.FirstOrDefault(s => s.Id == id) : null;
+        // Principale / secondaire DÉDUITE des accès du poste ; hors accès = secondaire.
+        l.EstPrincipale = skill is not null
+            && AccesCompetencesHelpers.EstAccesPrincipal(skill, j.PlayerPosition?.AccesCategories ?? []);
+        Reproposer(j);
+    }
+
+    /// <summary>
+    /// Recalcule le coût proposé de chaque ligne selon son rang. Ne réécrit que
+    /// les lignes que le coach n'a pas corrigées (valeur = ancienne proposition).
+    /// </summary>
+    void Reproposer(TeamPlayer j)
+    {
+        var lignes = Lignes(j);
+        for (int i = 0; i < lignes.Count; i++)
+        {
+            var l = lignes[i];
+            var rang = j.Improvements.Count + i + 1;
+            var type = l.EstCarac ? ImprovementType.AmeliorationCarac
+                     : l.EstPrincipale ? ImprovementType.SelectionPrimaire : ImprovementType.SelectionSecondaire;
+            var proposition = l.Complete || l.EstCarac ? Bareme.CoutPsp(type, rang) : 0;
+            if (l.Psp == 0 || l.Psp == l.Proposition) l.Psp = proposition;
+            l.Proposition = proposition;
+        }
+    }
+
+    // ── Options proposées ────────────────────────────────────────────────────
+
+    /// <summary>Hausse de <paramref name="s"/> refusée ? Compte les AUTRES lignes de carac identique.</summary>
+    string? RefusStat(TeamPlayer j, Ligne? courante, AffectedStat s) =>
+        LimitesAmelioration.RefusCarac(j, s,
+            Lignes(j).Count(l => l != courante && l.EstCarac && l.Stat == s));
+
+    List<AccesCompetencesHelpers.CompetenceProposee> Proposees(TeamPlayer j, Ligne courante)
+    {
+        var exclues = j.Competences.Select(c => c.SkillId)
+            .Concat(j.PlayerPosition?.CompetencesDepart.Select(c => c.SkillId) ?? [])
+            .Concat(Lignes(j).Where(l => l != courante && l.SkillId is not null).Select(l => l.SkillId!.Value));
+        return AccesCompetencesHelpers.Filtrer(Competences, j.PlayerPosition?.AccesCategories ?? [],
+            courante.HorsAcces, exclues);
+    }
+
+    string Etiquette(AccesCompetencesHelpers.CompetenceProposee c)
+    {
+        var cat = c.Skill.SkillCategoryDef?.Nom ?? "?";
+        var elite = c.Skill.EstElite ? " ⭐" : "";
+        var type = c.EstPrincipale ? ImprovementType.SelectionPrimaire : ImprovementType.SelectionSecondaire;
+        var marque = c.HorsAcces
+            ? "⚠ hors accès"
+            : $"{(c.EstPrincipale ? "principale" : "secondaire")} +{Bareme.Hausse(type, null, c.Skill.EstElite) / 1000}k";
+        return $"{c.Skill.Nom}{elite} — {cat} · {marque}";
+    }
+
+    string HausseStat(AffectedStat s) =>
+        $"+{Bareme.Hausse(LimitesAmelioration.TypePour(s), s) / 1000}k";
+}

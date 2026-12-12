@@ -886,7 +886,7 @@ public class LeagueService(
     public async Task ValiderApresMatchReposAsync(
         int ligueId,
         int teamId,
-        List<(int joueurId, int skillId, bool estPrincipale, int pspDepensee)> competences,
+        List<AmeliorationChoisie> ameliorations,
         List<(int positionId, string nom, int numero)> nouveauxJoueurs,
         int nouvellesRelances,
         TeamService teamService)
@@ -901,29 +901,45 @@ public class LeagueService(
         if (dejaValide)
             throw new InvalidOperationException("Cette équipe a déjà validé sa phase de repos.");
 
-        foreach (var (joueurId, skillId, estPrincipale, pspDepensee) in competences)
+        var ids = ameliorations.Select(a => a.JoueurId).Distinct().ToList();
+        if (ids.Count > 0 && await db.TeamPlayers.CountAsync(j => ids.Contains(j.Id) && j.TeamId == teamId
+                && !j.EstMort && !j.EstRetraite) != ids.Count)
+            throw new InvalidOperationException("Amélioration refusée : joueur absent de l'effectif actif de l'équipe.");
+
+        // Tout ou rien, comme l'après-match : avec plusieurs améliorations par
+        // joueur, un refus à la 3e (limite LRB, PSP épuisés) ne doit pas laisser
+        // les deux premières appliquées sur une phase de repos non validée.
+        await using var tx = await db.Database.BeginTransactionAsync();
+        try
         {
-            var type = estPrincipale ? ImprovementType.SelectionPrimaire : ImprovementType.SelectionSecondaire;
-            await teamService.AppliquerAmeliorationAsync(joueurId, type, skillId: skillId,
-                matchSheetId: null, pspDepensee: pspDepensee);
+            foreach (var a in ameliorations)
+                await teamService.AppliquerAmeliorationAsync(a.JoueurId, a.Type, skillId: a.SkillId,
+                    statAmelioree: a.Stat, matchSheetId: null, pspDepensee: a.PspDepensee);
+
+            foreach (var (positionId, nom, numero) in nouveauxJoueurs)
+                await teamService.RecruterJoueurAsync(teamId, positionId, nom, numero);
+
+            // Chemin unique, qui écrit le staff (VEA, fiche, PDF).
+            await teamService.AcheterRelancesAsync(teamId, nouvellesRelances);
+
+            db.PhaseDeReposValidations.Add(new PhaseDeReposValidation
+            {
+                LeagueId = ligueId,
+                TeamId = teamId
+            });
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            db.ChangeTracker.Clear();
+            throw;
         }
 
-        foreach (var (positionId, nom, numero) in nouveauxJoueurs)
-            await teamService.RecruterJoueurAsync(teamId, positionId, nom, numero);
-
-        // Chemin unique, qui écrit le staff (VEA, fiche, PDF).
-        await teamService.AcheterRelancesAsync(teamId, nouvellesRelances);
-
-        db.PhaseDeReposValidations.Add(new PhaseDeReposValidation
-        {
-            LeagueId = ligueId,
-            TeamId = teamId
-        });
-        await db.SaveChangesAsync();
-
         logger.LogInformation(
-            "Phase de repos validée pour équipe id={TeamId} dans ligue id={LigueId} : {NbComp} comp., {NbNouv} recrues, {NbRel} relances",
-            teamId, ligueId, competences.Count, nouveauxJoueurs.Count, nouvellesRelances);
+            "Phase de repos validée pour équipe id={TeamId} dans ligue id={LigueId} : {NbComp} amélioration(s), {NbNouv} recrues, {NbRel} relances",
+            teamId, ligueId, ameliorations.Count, nouveauxJoueurs.Count, nouvellesRelances);
     }
 
     /// <summary>

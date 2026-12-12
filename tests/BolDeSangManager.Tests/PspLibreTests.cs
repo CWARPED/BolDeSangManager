@@ -268,17 +268,20 @@ public class XpLibreTests : IDisposable
     [Fact]
     public async Task PlusieursAmeliorations_TantQueLaCagnotteLePermet()
     {
-        // l'ancien système bloquait à 6 améliorations (6 paliers) ; ce n'est plus le cas
+        // Plusieurs améliorations à la suite, chacune débitée. Le plafond LRB
+        // (6 au plus, +2 par carac) est couvert par AmeliorationsMultiplesTests.
         var (svc, joueurId, skillId) = await PreparerJoueurAsync(xpDepart: 100);
 
-        for (int i = 0; i < 8; i++)
-            await svc.AppliquerAmeliorationAsync(joueurId, ImprovementType.SelectionPrimaire,
-                skillId: skillId, pspDepensee: 10);
+        await svc.AppliquerAmeliorationAsync(joueurId, ImprovementType.SelectionPrimaire,
+            skillId: skillId, pspDepensee: 10);
+        foreach (var s in new[] { AffectedStat.Mouvement, AffectedStat.Armure, AffectedStat.Mouvement })
+            await svc.AppliquerAmeliorationAsync(joueurId, LimitesAmelioration.TypePour(s),
+                statAmelioree: s, pspDepensee: 10);
 
         await using var db = _factory.CreateContext();
         var joueur = await db.TeamPlayers.Include(j => j.Improvements).FirstAsync(j => j.Id == joueurId);
-        Assert.Equal(8, joueur.Improvements.Count);
-        Assert.Equal(20, joueur.PointsStarPlayer);   // 100 - 80
+        Assert.Equal(4, joueur.Improvements.Count);
+        Assert.Equal(60, joueur.PointsStarPlayer);   // 100 - 40
     }
 
     [Fact]
@@ -287,7 +290,7 @@ public class XpLibreTests : IDisposable
         var (svc, joueurId, skillId) = await PreparerJoueurAsync(xpDepart: 50);
 
         await svc.AppliquerAmeliorationAsync(joueurId, ImprovementType.SelectionPrimaire, skillId: skillId, pspDepensee: 6);
-        await svc.AppliquerAmeliorationAsync(joueurId, ImprovementType.SelectionPrimaire, skillId: skillId, pspDepensee: 6);
+        await svc.AppliquerAmeliorationAsync(joueurId, ImprovementType.AmeliorationCarac, statAmelioree: AffectedStat.Mouvement, pspDepensee: 6);
 
         await using var db = _factory.CreateContext();
         var paliers = await db.PlayerImprovements

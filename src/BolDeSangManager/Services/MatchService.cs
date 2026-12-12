@@ -976,7 +976,7 @@ public class MatchService(
 
     public async Task ValiderApresMatchCoachAsync(
         int matchId, int teamId,
-        List<(int joueurId, int skillId, bool estPrincipale, int pspDepensee)> competences,
+        List<AmeliorationChoisie> ameliorations,
         List<(int positionId, string nom, int numero)> nouveauxJoueurs,
         int nouvellesRelances,
         TeamService teamService,
@@ -988,7 +988,7 @@ public class MatchService(
         await using var tx = await db.Database.BeginTransactionAsync();
         try
         {
-            await ValiderApresMatchCoachCoreAsync(matchId, teamId, competences, nouveauxJoueurs,
+            await ValiderApresMatchCoachCoreAsync(matchId, teamId, ameliorations, nouveauxJoueurs,
                 nouvellesRelances, teamService, joueursRenvoyes ?? []);
             await tx.CommitAsync();
         }
@@ -1007,7 +1007,7 @@ public class MatchService(
 
     async Task ValiderApresMatchCoachCoreAsync(
         int matchId, int teamId,
-        List<(int joueurId, int skillId, bool estPrincipale, int pspDepensee)> competences,
+        List<AmeliorationChoisie> ameliorations,
         List<(int positionId, string nom, int numero)> nouveauxJoueurs,
         int nouvellesRelances,
         TeamService teamService,
@@ -1039,13 +1039,13 @@ public class MatchService(
         // Renvois vérifiés AVANT toute écriture (minimum de joueurs éligibles).
         var renvoyes = await teamService.VerifierRenvoisAsync(teamId, joueursRenvoyes, nouveauxJoueurs.Count);
 
-        // Améliorations (Sélection Primaire si principale, Secondaire sinon)
-        foreach (var (joueurId, skillId, estPrincipale, pspDepensee) in competences)
-        {
-            var type = estPrincipale ? ImprovementType.SelectionPrimaire : ImprovementType.SelectionSecondaire;
-            await teamService.AppliquerAmeliorationAsync(joueurId, type, skillId: skillId,
-                matchSheetId: feuille.Id, pspDepensee: pspDepensee);
-        }
+        // Améliorations : plusieurs par joueur possibles, compétences ET
+        // caractéristiques, appliquées dans l'ordre (le rang en dépend).
+        // Seuls les joueurs de CETTE équipe sont acceptés.
+        await VerifierJoueursDeLEquipeAsync(teamId, ameliorations);
+        foreach (var a in ameliorations)
+            await teamService.AppliquerAmeliorationAsync(a.JoueurId, a.Type, skillId: a.SkillId,
+                statAmelioree: a.Stat, matchSheetId: feuille.Id, pspDepensee: a.PspDepensee);
 
         // Recruter nouveaux joueurs
         foreach (var (positionId, nom, numero) in nouveauxJoueurs)
@@ -1071,6 +1071,21 @@ public class MatchService(
         await db.SaveChangesAsync();
         logger.LogInformation("Après-match validé par coach de l'équipe id={TeamId} (match id={MatchId}), {NbRenvois} renvoi(s)",
             teamId, matchId, renvoyes.Count);
+    }
+
+    /// <summary>
+    /// Refuse toute amélioration visant un joueur d'une autre équipe : depuis que
+    /// tout l'effectif peut progresser, la liste ne vient plus de la feuille de
+    /// match, et l'id posté par l'écran n'est pas une preuve d'appartenance.
+    /// </summary>
+    async Task VerifierJoueursDeLEquipeAsync(int teamId, IEnumerable<AmeliorationChoisie> ameliorations)
+    {
+        var ids = ameliorations.Select(a => a.JoueurId).Distinct().ToList();
+        if (ids.Count == 0) return;
+        var valides = await db.TeamPlayers
+            .CountAsync(j => ids.Contains(j.Id) && j.TeamId == teamId && !j.EstMort && !j.EstRetraite);
+        if (valides != ids.Count)
+            throw new InvalidOperationException("Amélioration refusée : joueur absent de l'effectif actif de l'équipe.");
     }
 
     public async Task ModifierFeuilleAsync(int matchId, MatchSheet feuilleModifiee, List<MatchPlayerRecord> nouveauxRecords,
