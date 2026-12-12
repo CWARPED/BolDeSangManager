@@ -54,6 +54,12 @@ public class League
     /// </summary>
     public string Reglement { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Couleur de la ligue sur le calendrier (« #RRGGBB »). Null = couleur dérivée
+    /// de l'Id : toujours lire via <c>CouleursLigue.Effective</c>, jamais ce champ brut.
+    /// </summary>
+    public string? Couleur { get; set; }
+
     // ── Barème d'XP de la ligue (R6) ──────────────────────────────────────────
     // Valeurs par défaut = LRB Saison 3. Le touchdown vaut 5 en Dungeon Bowl :
     // à la création, le formulaire pré-remplit selon le jeu choisi.

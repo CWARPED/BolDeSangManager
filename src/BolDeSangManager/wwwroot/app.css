@@ -384,9 +384,11 @@ h1:focus {
     clear: both;
 }
 
+/* Couleur de la LIGUE (variables posées par Home.razor, CouleursLigue) ;
+   repli sur le rouge maison si un match n'a pas de ligue chargée. */
 .calendrier-match {
-    background: rgba(198, 40, 40, 0.28);
-    border-left: 3px solid #c62828;
+    background: var(--ligue-fond, rgba(198, 40, 40, 0.28));
+    border-left: 3px solid var(--ligue, #c62828);
     border-radius: 2px;
     padding: 2px 4px;
     margin-bottom: 2px;
@@ -397,8 +399,8 @@ h1:focus {
     text-overflow: ellipsis;
 }
 
-.calendrier-match:hover { background: rgba(198, 40, 40, 0.45); }
-.calendrier-match b { display: block; font-size: 0.66rem; color: #ffcdd2; }
+.calendrier-match:hover { background: var(--ligue-fond-survol, rgba(198, 40, 40, 0.45)); }
+.calendrier-match b { display: block; font-size: 0.66rem; color: rgba(255, 255, 255, 0.9); }
 
 /* Lien « +N autres » dans une case chargée : ouvre le détail du jour. */
 .calendrier-plus {

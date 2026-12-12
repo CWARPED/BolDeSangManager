@@ -28,6 +28,7 @@
                         <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Spacing="2">
                             <MudStack Spacing="0">
                                 <MudText Typo="Typo.body2">
+                                    <PastilleLigue Ligue="m.Division?.League" />
                                     <b>@m.EquipeDomicile?.Nom</b>
                                     @if (joue)
                                     {

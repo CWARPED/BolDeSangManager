@@ -213,8 +213,9 @@
                                 @foreach (var m in duJour.Take(3))
                                 {
                                     var joue = BrouillardHelpers.EstJoue(m);
-                                    <div class="calendrier-match" @onclick="@(() => Nav.NavigateTo($"/matchs/{m.Id}/detail"))"
-                                         title="@($"{m.EquipeDomicile?.Nom} {(joue ? $"{m.ScoreDomicile}–{m.ScoreExterieur}" : "vs")} {m.EquipeExterieur?.Nom}")">
+                                    @* Couleur de la ligue (liseré + fond translucide) ; son nom dans l'infobulle. *@
+                                    <div class="calendrier-match" style="@StyleLigue(m)" @onclick="@(() => Nav.NavigateTo($"/matchs/{m.Id}/detail"))"
+                                         title="@($"{m.Division?.League?.Nom} — {m.EquipeDomicile?.Nom} {(joue ? $"{m.ScoreDomicile}–{m.ScoreExterieur}" : "vs")} {m.EquipeExterieur?.Nom}")">
                                         <b>@(joue ? $"{m.ScoreDomicile ?? 0}–{m.ScoreExterieur ?? 0}" : DateCalendrier(m).ToString("HH'h'mm"))</b>
                                         @($"{Abrege(m.EquipeDomicile?.Nom)} – {Abrege(m.EquipeExterieur?.Nom)}")
                                     </div>
@@ -250,6 +251,7 @@
                                     var joue = BrouillardHelpers.EstJoue(m);
                                     <MudListItem Style="cursor:pointer" OnClick="@(() => Nav.NavigateTo($"/matchs/{m.Id}/detail"))">
                                         <MudText Typo="Typo.body2">
+                                            <PastilleLigue Ligue="m.Division?.League" />
                                             <b>@DateCalendrier(m).ToString("ddd d")</b>
                                             @(joue
                                                 ? $" · {m.ScoreDomicile ?? 0}–{m.ScoreExterieur ?? 0} · "
@@ -475,6 +477,14 @@
         DateTime.SpecifyKind((m.DateJouee ?? m.DateProgrammee)!.Value, DateTimeKind.Utc).ToLocalTime();
 
     /// <summary>Nom d'équipe raccourci pour tenir dans une case du calendrier.</summary>
+    /// <summary>Variables CSS de la couleur de ligue, lues par .calendrier-match (app.css).</summary>
+    static string StyleLigue(Match m)
+    {
+        if (m.Division?.League is not { } ligue) return "";
+        var c = CouleursLigue.Effective(ligue);
+        return $"--ligue:{c}; --ligue-fond:{CouleursLigue.Fond(c, 0.28)}; --ligue-fond-survol:{CouleursLigue.Fond(c, 0.45)}";
+    }
+
     static string Abrege(string? nom) =>
         string.IsNullOrWhiteSpace(nom) ? "?" : (nom.Length <= 12 ? nom : nom[..11] + "…");
 

@@ -227,6 +227,20 @@ else
                                 Barème du classement
                             </MudButton>
                         </div>
+
+                        @* Couleur sur le calendrier de l'accueil : modifiable à tout
+                           moment (propre commande, hors « Modifier la ligue »). Sélecteur
+                           natif : roue de couleurs du téléphone, rien à installer.
+                           L'aperçu montre le rendu réel d'un match du calendrier. *@
+                        <h6>Couleur du calendrier</h6>
+                        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap">
+                            <input type="color" value="@CouleursLigue.Effective(_ligue).ToLowerInvariant()"
+                                   @onchange="ChangerCouleur" title="Choisir la couleur"
+                                   style="width:44px; height:32px; padding:0; border:none; background:none; cursor:pointer" />
+                            <div class="calendrier-match" style="@ApercuCouleur() ; min-width:130px; cursor:default">
+                                <b>14h00</b>Équipe A – Équipe B
+                            </div>
+                        </div>
                     </div>
 
                     <div class="outils-section">
@@ -1372,6 +1386,29 @@ else
             await LeagueService.DefinirModeResurrectionAsync(_ligue.Id, actif, _currentUserId);
             _ligue.ModeResurrection = actif;
             Snackbar.Add(actif ? "Mode résurrection activé." : "Mode résurrection désactivé.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur : {ex.Message}", Severity.Error);
+        }
+    }
+
+    string ApercuCouleur()
+    {
+        if (_ligue is null) return "";
+        var c = CouleursLigue.Effective(_ligue);
+        return $"--ligue:{c}; --ligue-fond:{CouleursLigue.Fond(c, 0.28)}; --ligue-fond-survol:{CouleursLigue.Fond(c, 0.45)}";
+    }
+
+    /// <summary>Enregistre la couleur choisie (commande dédiée, revérifie le droit).</summary>
+    async Task ChangerCouleur(ChangeEventArgs e)
+    {
+        if (_ligue is null || !_peutGererLigue || e.Value is not string valeur) return;
+        try
+        {
+            await LeagueService.DefinirCouleurAsync(_ligue.Id, valeur, _currentUserId);
+            _ligue.Couleur = CouleursLigue.Normaliser(valeur);
+            Snackbar.Add("Couleur enregistrée.", Severity.Success);
         }
         catch (Exception ex)
         {

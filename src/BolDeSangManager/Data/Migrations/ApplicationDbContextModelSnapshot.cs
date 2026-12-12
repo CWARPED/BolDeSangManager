@@ -243,6 +243,9 @@ namespace BolDeSangManager.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Couleur")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreeLe")
                         .HasColumnType("TEXT");
 
