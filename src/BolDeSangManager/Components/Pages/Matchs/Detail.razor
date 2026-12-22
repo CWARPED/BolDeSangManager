@@ -32,7 +32,13 @@ else
         <div>
             <MudText Typo="Typo.h5" Color="Color.Error"><b>Résultat du match</b></MudText>
             <MudText Typo="Typo.body2" Color="Color.Secondary">
-                @_match.Division?.League?.Nom —
+                @if (_match.Division?.League is { } ligueDuMatch)
+                {
+                    <MudLink Href="@($"/ligues/{ligueDuMatch.Id}")" Typo="Typo.body2" Color="Color.Inherit">
+                        <PastilleLigue Ligue="ligueDuMatch" />@ligueDuMatch.Nom
+                    </MudLink>
+                    <text> — </text>
+                }
                 @(_match.Ronde >= 100 ? $"Play-off T{_match.Ronde - 99}" : $"Ronde {_match.Ronde}")
             </MudText>
         </div>
@@ -68,13 +74,17 @@ else
     <MudPaper Elevation="2" Class="pa-4 mb-4">
         <MudGrid Class="score-grid">
             <MudItem xs="6" sm="5" Class="text-center">
-                <MudText Typo="Typo.subtitle1"><b>@_match.EquipeDomicile?.Nom</b></MudText>
+                <div>
+                    <MudLink Href="@($"/equipes/{_match.EquipeDomicileId}")" Typo="Typo.subtitle1" Color="Color.Inherit"><b>@_match.EquipeDomicile?.Nom</b></MudLink>
+                </div>
                 <MudText Typo="Typo.caption" Color="Color.Secondary">
                     @DisplayHelpers.NomCoach(_match.EquipeDomicile?.Coach)
                 </MudText>
             </MudItem>
             <MudItem xs="6" sm="5" Class="text-center score-away">
-                <MudText Typo="Typo.subtitle1"><b>@_match.EquipeExterieur?.Nom</b></MudText>
+                <div>
+                    <MudLink Href="@($"/equipes/{_match.EquipeExterieurId}")" Typo="Typo.subtitle1" Color="Color.Inherit"><b>@_match.EquipeExterieur?.Nom</b></MudLink>
+                </div>
                 <MudText Typo="Typo.caption" Color="Color.Secondary">
                     @DisplayHelpers.NomCoach(_match.EquipeExterieur?.Coach)
                 </MudText>

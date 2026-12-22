@@ -21,13 +21,6 @@
                 <MudText Typo="Typo.body2" Class="mr-2 d-none d-sm-flex">
                     @context.User.Identity?.Name
                 </MudText>
-                <AuthorizeView Roles="Admin" Context="adminCtx">
-                    <Authorized>
-                        <MudIconButton Icon="@Icons.Material.Filled.AdminPanelSettings"
-                                       Color="Color.Inherit" Href="/admin"
-                                       title="Administration" />
-                    </Authorized>
-                </AuthorizeView>
                 <MudIconButton Icon="@Icons.Material.Filled.AccountCircle"
                                Color="Color.Inherit" Href="/profil"
                                title="Mon profil" />

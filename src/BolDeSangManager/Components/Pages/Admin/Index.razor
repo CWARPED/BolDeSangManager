@@ -92,26 +92,6 @@
         }
     </MudTabPanel>
 
-    <!-- Données -->
-    <MudTabPanel Text="Données" Icon="@Icons.Material.Filled.DataObject">
-        <MudPaper Class="pa-6" Elevation="0">
-            <MudStack AlignItems="AlignItems.Center" Spacing="3">
-                <MudIcon Icon="@Icons.Material.Filled.DataObject" Size="Size.Large" Color="Color.Primary" />
-                <MudText Typo="Typo.h5">Édition des données de jeu</MudText>
-                <MudText Typo="Typo.body2" Class="text-center" Style="max-width:500px">
-                    Gère les équipes, postes, compétences, limites par mot-clé et versions de règles
-                    pour Blood Bowl et Dungeon Bowl. Crée de nouvelles équipes, ajuste les coûts/stats,
-                    ou clone une version pour préparer une saison future.
-                </MudText>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
-                           StartIcon="@Icons.Material.Filled.Edit"
-                           OnClick="@(() => Nav.NavigateTo("/admin/donnees"))">
-                    Ouvrir l'éditeur
-                </MudButton>
-            </MudStack>
-        </MudPaper>
-    </MudTabPanel>
-
     <!-- Paramètres -->
     <MudTabPanel Text="Paramètres" Icon="@Icons.Material.Filled.Settings">
         <MudCard Elevation="1" Style="max-width:600px">

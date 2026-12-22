@@ -38,26 +38,53 @@ else if (!_matchs.Any())
 }
 else
 {
-    @foreach (var groupe in _matchs.GroupBy(m => m.Division?.League?.Nom ?? "Ligue inconnue").OrderBy(g => g.Key))
-    {
-        <MudText Typo="Typo.subtitle1" Class="mt-4 mb-2"><b>@groupe.Key</b></MudText>
+    @* Ce qui reste à faire d'abord ; les matchs terminés sont repliés dessous. *@
+    var aFaire = _matchs.Where(m => DisplayHelpers.MatchResteAFaire(m.Statut)).ToList();
+    var termines = _matchs.Where(m => !DisplayHelpers.MatchResteAFaire(m.Statut)).ToList();
 
-        <MudGrid Class="mb-2">
-            @foreach (var match in groupe.OrderBy(m => m.Ronde))
-            {
-                <MudItem xs="12" sm="6" md="4">
-                    <CarteMatch Match="match"
-                                UserId="@_userId"
-                                EstCommissaire="@EstCommissaireDe(match)"
-                                MesEquipes="_mesEquipeIds"
-                                Change="Recharger" />
-                </MudItem>
-            }
-        </MudGrid>
+    @if (aFaire.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">Aucun match à jouer pour l'instant.</MudText>
+    }
+    else
+    {
+        @Groupes(aFaire, false)
+    }
+
+    @if (termines.Count > 0)
+    {
+        <MudExpansionPanels Elevation="0" Class="mt-4">
+            <MudExpansionPanel Text="@($"Matchs terminés ({termines.Count})")">
+                @Groupes(termines, true)
+            </MudExpansionPanel>
+        </MudExpansionPanels>
     }
 }
 
 @code {
+    /// <summary>Cartes regroupées par ligue ; les terminés, du plus récent au plus ancien.</summary>
+    RenderFragment Groupes(List<Match> matchs, bool recentsDAbord) => @<text>
+        @foreach (var groupe in matchs.GroupBy(m => m.Division?.League?.Nom ?? "Ligue inconnue").OrderBy(g => g.Key))
+        {
+            <MudText Typo="Typo.subtitle1" Class="mt-4 mb-2">
+                <PastilleLigue Ligue="groupe.First().Division?.League" /><b>@groupe.Key</b>
+            </MudText>
+
+            <MudGrid Class="mb-2">
+                @foreach (var match in recentsDAbord ? groupe.OrderByDescending(m => m.Ronde) : groupe.OrderBy(m => m.Ronde))
+                {
+                    <MudItem xs="12" sm="6" md="4">
+                        <CarteMatch Match="match"
+                                    UserId="@_userId"
+                                    EstCommissaire="@EstCommissaireDe(match)"
+                                    MesEquipes="_mesEquipeIds"
+                                    Change="Recharger" />
+                    </MudItem>
+                }
+            </MudGrid>
+        }
+    </text>;
+
     // ⚠️ TelechargerTousIcs retiré : télécharger un fichier puis l'importer à la
     // main était trop compliqué pour les coaches (impossible sur téléphone).
     // Remplacé par l'abonnement par URL, qui se met à jour tout seul.

@@ -1,0 +1,108 @@
+@inject PdfService PdfService
+@inject SettingsService SettingsService
+@inject DataEditService DataEditService
+@inject HaineService HaineService
+@inject MatchService MatchService
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+
+@*
+    Export PDF de la feuille d'équipe, ouvert par le bouton « PDF » de la fiche.
+    Un seul bouton + des options à cocher. Porte aussi le QR code du prochain
+    match : il n'a de sens que si le calendrier de cette équipe est visible du
+    membre (mode brouillard), ce que la fiche tranche via MontrerProchainMatch.
+*@
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="0">
+            <MudCheckBox @bind-Value="_descriptions" Color="Color.Error" Dense="true"
+                         Label="Descriptions des compétences" />
+            <MudCheckBox @bind-Value="_coupsDePouce" Color="Color.Error" Dense="true"
+                         Label="Coups de pouce" />
+            <MudCheckBox @bind-Value="_starPlayers" Color="Color.Error" Dense="true"
+                         Label="Star players disponibles" />
+            <MudCheckBox @bind-Value="_paysage" Color="Color.Error" Dense="true"
+                         Label="Format paysage" />
+        </MudStack>
+
+        @if (_matchProchain is not null && !string.IsNullOrWhiteSpace(_urlExterne))
+        {
+            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2 d-block">
+                <MudIcon Icon="@Icons.Material.Filled.QrCode" Size="Size.Small" Class="mr-1" Style="vertical-align:middle" />
+                Avec le QR code du prochain match (@DisplayHelpers.RondeLabelCourt(_matchProchain.Ronde)).
+            </MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => Dialog.Cancel())">Fermer</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Error"
+                   StartIcon="@Icons.Material.Filled.PictureAsPdf"
+                   OnClick="Exporter" Disabled="@_enCours">
+            @(_enCours ? "Génération…" : "Exporter")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance Dialog { get; set; } = default!;
+
+    /// <summary>Équipe telle que chargée par <c>TeamService.GetEquipeAsync</c>.</summary>
+    [Parameter, EditorRequired] public Team Equipe { get; set; } = default!;
+
+    /// <summary>Faux quand le brouillard cache le calendrier de cette équipe au membre.</summary>
+    [Parameter] public bool MontrerProchainMatch { get; set; }
+
+    bool _descriptions, _coupsDePouce, _starPlayers, _paysage, _enCours;
+    Match? _matchProchain;
+    string? _urlExterne;
+    Dictionary<string, Skill> _traitsHaine = new(StringComparer.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _urlExterne = await SettingsService.GetUrlExterneAsync();
+
+        if (Equipe.TeamType is { } tt)
+            _traitsHaine = await HaineService.GetTraitsCatalogueAsync(tt.RulesVersionId);
+
+        if (MontrerProchainMatch)
+        {
+            var matchs = await MatchService.GetMatchsEquipeAsync(Equipe.Id);
+            _matchProchain = matchs
+                .Where(m => m.Statut is MatchStatus.Programme or MatchStatus.AJouer)
+                .OrderBy(m => m.Ronde)
+                .FirstOrDefault();
+        }
+    }
+
+    async Task Exporter()
+    {
+        _enCours = true;
+        try
+        {
+            // Catalogues chargés seulement si l'option est cochée.
+            var coupsDePouce = _coupsDePouce
+                ? await DataEditService.GetCoupsDePouceAsync(Equipe.TeamType!.RulesVersionId)
+                : null;
+            var starPlayers = _starPlayers
+                ? await DataEditService.GetStarPlayersAccessiblesAsync(Equipe.TeamTypeId)
+                : null;
+
+            var bytes = PdfService.GenererFeuilleEquipe(
+                Equipe, _descriptions, _matchProchain, _urlExterne, _paysage,
+                coupsDePouce, starPlayers, _traitsHaine);
+            var suffixe = _paysage ? "-paysage" : "";
+            var nom = $"feuille-{Equipe.Nom.ToLower().Replace(" ", "-")}{suffixe}.pdf";
+            await JS.InvokeVoidAsync("blazorDownloadBase64File", nom, "application/pdf", Convert.ToBase64String(bytes));
+            Dialog.Close();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur PDF : {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _enCours = false;
+        }
+    }
+}

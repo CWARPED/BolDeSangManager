@@ -174,6 +174,14 @@ public static class DisplayHelpers
         _                 => $"Ronde {ronde}"
     };
 
+    /// <summary>
+    /// Un match « reste à faire » tant qu'il n'est ni terminé ni concédé :
+    /// à programmer, à jouer, feuille à saisir ou confirmer, après-match.
+    /// « Mes matchs » les montre en premier et replie les autres.
+    /// </summary>
+    public static bool MatchResteAFaire(MatchStatus s) =>
+        s is not (MatchStatus.Termine or MatchStatus.Concede);
+
     public static Color MatchColor(MatchStatus s) => s switch
     {
         MatchStatus.Termine               => Color.Success,

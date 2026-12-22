@@ -1,0 +1,101 @@
+@page "/equipes"
+@page "/equipes/ma-feuille"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject TeamService TeamService
+@inject NavigationManager Nav
+@inject AuthenticationStateProvider AuthProvider
+
+@*
+    « Mes équipes » : le point d'entrée du menu vers SES équipes.
+    Une seule équipe → on ouvre directement sa fiche (replace : « retour » ne
+    reboucle pas ici). Plusieurs → une liste courte, ligues en cours d'abord.
+
+    La route /equipes/ma-feuille est l'ancienne page « Ma feuille d'équipe »
+    (copie en lecture seule de la fiche, supprimée) : elle reste servie pour
+    les favoris et renvoie vers la fiche, où vit désormais l'export PDF.
+*@
+
+<PageTitle>Mes équipes — BolDeSang Manager</PageTitle>
+
+<MudText Typo="Typo.h5" Color="Color.Error" Class="mb-4"><b>Mes équipes</b></MudText>
+
+@if (_equipes is null)
+{
+    <MudProgressLinear Color="Color.Error" Indeterminate="true" />
+}
+else if (_equipes.Count == 0)
+{
+    <MudAlert Severity="Severity.Info">
+        Pas encore d'équipe. Rejoignez une ligue pour créer la vôtre.
+    </MudAlert>
+    <MudButton Href="/ligues" Variant="Variant.Filled" Color="Color.Error" Class="mt-3"
+               StartIcon="@Icons.Material.Filled.EmojiEvents">
+        Voir les ligues
+    </MudButton>
+}
+else
+{
+    @Liste(_equipes.Where(e => !Terminee(e)))
+
+    @if (_equipes.Any(Terminee))
+    {
+        <MudExpansionPanels Elevation="0" Class="mt-4">
+            <MudExpansionPanel Text="@($"Ligues terminées ({_equipes.Count(Terminee)})")">
+                @Liste(_equipes.Where(Terminee))
+            </MudExpansionPanel>
+        </MudExpansionPanels>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "teamId")]
+    public int? TeamId { get; set; }
+
+    List<Team>? _equipes;
+
+    static bool Terminee(Team e) => e.League?.Statut == LeagueStatus.Termine;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Ancien lien /equipes/ma-feuille?teamId=N (favori, vieux mail).
+        if (TeamId is int id)
+        {
+            Nav.NavigateTo($"/equipes/{id}", replace: true);
+            return;
+        }
+
+        var authState = await AuthProvider.GetAuthenticationStateAsync();
+        var userId = authState.User.FindFirst(c => c.Type.Contains("nameidentifier"))?.Value ?? "";
+        var equipes = await TeamService.GetEquipesCoachAsync(userId);
+
+        if (equipes.Count == 1)
+        {
+            Nav.NavigateTo($"/equipes/{equipes[0].Id}", replace: true);
+            return;
+        }
+
+        _equipes = equipes;
+    }
+
+    RenderFragment Liste(IEnumerable<Team> equipes) => @<MudGrid>
+        @foreach (var equipe in equipes)
+        {
+            <MudItem xs="12" sm="6" md="4">
+                <MudCard Outlined="true" Style="cursor:pointer;height:100%"
+                         @onclick="@(() => Nav.NavigateTo($"/equipes/{equipe.Id}"))">
+                    <MudCardContent>
+                        <MudText Typo="Typo.h6"><b>@equipe.Nom</b></MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">@equipe.TeamType?.Nom</MudText>
+                        <MudText Typo="Typo.body2" Class="mt-1">
+                            <PastilleLigue Ligue="equipe.League" />@(equipe.League?.Nom ?? "Hors ligue")
+                        </MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @equipe.Joueurs.Count joueurs · @equipe.NombreVictoires V / @equipe.NombreNuls N / @equipe.NombreDefaites D
+                        </MudText>
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>;
+}

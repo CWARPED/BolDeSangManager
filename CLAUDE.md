@@ -60,7 +60,7 @@ src/BolDeSangManager/
 │   └── Pages/
 │       ├── Admin/                  # Index (Utilisateurs, Paramètres), Donnees (CRUD + Réserve)
 │       ├── Ligues/                 # Index, Creer (= création ET édition), Detail, CalendrierLibre, PhaseRepos
-│       ├── Equipes/                # MaFeuille, Rejoindre, Detail
+│       ├── Equipes/                # Index (/equipes, « Mes équipes »), Rejoindre, Detail
 │       ├── Matchs/                 # Index, Feuille, Detail, Validation, ApresMatch
 │       └── Profil/Index.razor      # /profil — pseudo, e-mail, mot de passe, RGPD, suppression
 └── wwwroot/app.css     # Dark mode custom CSS pour pages Account (SSR)
@@ -239,6 +239,8 @@ Dans les deux sens la copie est **indépendante** (modifier ou supprimer l'un n'
 **AppConfig** : table clé/valeur en base pour stocker les paramètres runtime de l'application (ex. URL externe). Gérée via `SettingsService.GetAsync` / `SetAsync`.
 
 ## Conventions importantes
+
+**Navigation** (tour d'ergonomie du 23/12/2026) : le menu d'un coach tient en six entrées — Accueil, **Mes équipes** (`/equipes`), Mes matchs, **Résultats** (`/matchs/joues`), Ligues, Règles. « Mes équipes » ouvre directement la fiche quand le coach n'a qu'une équipe (redirection avec `replace`, pour que « retour » ne boucle pas), une courte liste sinon. **Une équipe n'a qu'UN écran, sa fiche `/equipes/{id}`** : l'ancienne page « Ma feuille d'équipe » (`/equipes/ma-feuille`) en était une copie en lecture seule dont le seul apport était l'export PDF ; elle est supprimée, l'export vit dans le bouton « PDF » de la fiche (`ExportPdfDialog`, qui porte les options et le QR code du prochain match), et l'ancienne adresse redirige vers la fiche (favoris). Toute page de détail donne un lien vers son parent : fiche d'équipe → ligue, page de match → ligue et fiches des deux équipes. « Mes matchs » sépare ce qui reste à faire des matchs terminés (repliés). Côté admin : une seule entrée « Administration » ; pas d'entrée de menu qui double un bouton de page (« Créer une ligue » est sur `/ligues`), et le profil ne s'ouvre que par l'icône de la barre du haut.
 
 **Pages InteractiveServer vs SSR** : les pages sous `Components/Account/` sont SSR (`EditForm method="post"` + `[SupplyParameterFromForm]`). `MudTextField` ne génère pas d'attribut `name` → utiliser `InputText` avec CSS custom pour ces pages.
 

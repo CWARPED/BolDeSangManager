@@ -1,59 +1,54 @@
+@*
+    Menu principal. Six entrées pour un coach, dans l'ordre de fréquence
+    d'usage. Règles : pas d'entrée qui double un bouton de page (« Créer une
+    ligue » est sur /ligues), une seule entrée d'administration, et le profil
+    s'ouvre par l'icône de la barre du haut.
+*@
 <MudNavMenu>
-
-    <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">
-        Accueil
-    </MudNavLink>
 
     <AuthorizeView>
         <Authorized>
-            <MudDivider Class="my-1" />
-
+            <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">
+                Accueil
+            </MudNavLink>
+            <MudNavLink Href="/equipes" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Group">
+                Mes équipes
+            </MudNavLink>
             <MudNavLink Href="/matchs" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.SportsSoccer">
                 Mes matchs
             </MudNavLink>
-            <MudNavLink Href="/equipes/ma-feuille" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.TableChart">
-                Ma feuille d'équipe
-            </MudNavLink>
 
             <MudDivider Class="my-1" />
 
-            <MudNavLink Href="/ligues" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.EmojiEvents">
-                Toutes les ligues
+            <MudNavLink Href="/matchs/joues" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Scoreboard">
+                Résultats
+            </MudNavLink>
+            <MudNavLink Href="/ligues" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.EmojiEvents">
+                Ligues
             </MudNavLink>
             <MudNavLink Href="/regles" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.MenuBook">
                 Règles
             </MudNavLink>
-
-            <MudDivider Class="my-1" />
-
-            <MudNavLink Href="/profil" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.ManageAccounts">
-                Mon profil
-            </MudNavLink>
         </Authorized>
 
         <NotAuthorized>
-            <MudDivider Class="my-1" />
-            <MudNavLink Href="/ligues" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.EmojiEvents">
-                Toutes les ligues
+            <MudNavLink Href="/Account/Login" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Login">
+                Se connecter
             </MudNavLink>
         </NotAuthorized>
     </AuthorizeView>
 
-    <AuthorizeView Roles="Admin">
-        <Authorized>
-            <MudDivider Class="my-1" />
-            <MudNavLink Href="/ligues/creer" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Add">
-                Créer une ligue
-            </MudNavLink>
-            <MudNavLink Href="/admin" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.People">
-                Gestion des utilisateurs
-            </MudNavLink>
-        </Authorized>
-    </AuthorizeView>
-
     <AuthorizeView Roles="Admin,GrandCommissaire">
         <Authorized>
-            <MudNavLink Href="/admin/donnees" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.DataObject">
+            <MudDivider Class="my-1" />
+            <AuthorizeView Roles="Admin" Context="adminCtx">
+                <Authorized>
+                    <MudNavLink Href="/admin" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.AdminPanelSettings">
+                        Administration
+                    </MudNavLink>
+                </Authorized>
+            </AuthorizeView>
+            <MudNavLink Href="/admin/donnees" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.DataObject">
                 Édition des données
             </MudNavLink>
         </Authorized>

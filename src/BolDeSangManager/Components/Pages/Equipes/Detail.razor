@@ -46,8 +46,14 @@ else
             <MudText Typo="Typo.body2" Color="Color.Secondary">
                 @_equipe.TeamType?.Nom — @_equipe.TeamType?.Game?.Nom
                 | Coach : @DisplayHelpers.NomCoach(_equipe.Coach)
-                | Ligue : @_equipe.League?.Nom
             </MudText>
+            @if (_equipe.League is { } ligueDeLEquipe)
+            {
+                <MudLink Href="@($"/ligues/{ligueDeLEquipe.Id}")" Typo="Typo.body2" Color="Color.Inherit">
+                    <PastilleLigue Ligue="ligueDeLEquipe" />@ligueDeLEquipe.Nom
+                    <MudIcon Icon="@Icons.Material.Filled.ChevronRight" Size="Size.Small" Style="vertical-align:middle" />
+                </MudLink>
+            }
         </div>
         <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
             @* « Modifier » : en saisie libre il reste ouvert pendant le tournoi
@@ -67,9 +73,9 @@ else
                     Supprimer
                 </MudButton>
             }
-            <MudButton Href="@($"/equipes/ma-feuille?teamId={_equipe.Id}")" Variant="Variant.Outlined" Color="Color.Error"
-                      StartIcon="@Icons.Material.Filled.TableChart" Size="Size.Small">
-                Feuille PDF
+            <MudButton OnClick="ExporterPdf" Variant="Variant.Outlined" Color="Color.Error"
+                      StartIcon="@Icons.Material.Filled.PictureAsPdf" Size="Size.Small">
+                PDF
             </MudButton>
         </MudStack>
     </MudStack>
@@ -959,6 +965,22 @@ else
                     Id, matchs, mesEquipes, ligue.ModeBrouillard, _estCommissaire);
             }
         }
+    }
+
+    /// <summary>
+    /// Export PDF (options dans le dialogue). Le QR code du prochain match n'est
+    /// proposé que si le brouillard ne cache pas le calendrier de cette équipe.
+    /// </summary>
+    async Task ExporterPdf()
+    {
+        if (_equipe is null) return;
+        var parameters = new DialogParameters<ExportPdfDialog>
+        {
+            { x => x.Equipe, _equipe },
+            { x => x.MontrerProchainMatch, _equipe.League?.ModeBrouillard != true || _estCoach || _estCommissaire }
+        };
+        await DialogService.ShowAsync<ExportPdfDialog>(
+            "Exporter la feuille d'équipe", parameters, new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true });
     }
 
     async Task CorrigerXp(TeamPlayer joueur)
