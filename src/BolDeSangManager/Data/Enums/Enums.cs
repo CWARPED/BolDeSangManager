@@ -96,7 +96,11 @@ public enum ImprovementType
     AleaSecondaire,          // Tirage D6/D6 sur catégorie secondaire
     SelectionSecondaire,     // Choix dans la catégorie secondaire
     AmeliorationCarac,       // +1 M, AG ou CP
-    AmeliorationForceArmure  // +1 F ou +1 AR
+    AmeliorationForceArmure, // +1 F ou +1 AR
+    // Compétence gagnée PENDANT un match (Solitaire, Navigateur du Warp…),
+    // notée sur la feuille : 0 PSP, valeur comme une secondaire, hors des 6
+    // améliorations et hors rang. ⚠️ Persisté en int : toujours ajouter À LA FIN.
+    CompetenceGagneeEnMatch
 }
 
 public enum AwardType

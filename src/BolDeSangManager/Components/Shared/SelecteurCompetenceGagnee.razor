@@ -1,0 +1,70 @@
+@* Compétence gagnée PENDANT un match (Solitaire, Navigateur du Warp lors d'un
+   match spécial…). Champ texte + <datalist> natif de TOUT le catalogue de la
+   version (pas de filtre d'accès) : même choix que SelecteurHaine, pas de
+   MudAutocomplete dont le calque avale le clic suivant. Seul un nom du
+   catalogue est retenu ; une compétence absente s'ajoute en admin.
+   Partagé par la saisie et la correction de feuille, cartes (MudTextField) et
+   tableau (Natif : <input> au style du tableau). *@
+
+@if (Natif)
+{
+    <input class="@($"choix {(_erreur is null ? "" : "choix-erreur")} {Class}")" list="@_id" value="@_texte"
+           placeholder="—" autocomplete="off" title="@(_erreur ?? "Compétence gagnée pendant le match")"
+           @onchange="@(e => ChangerAsync(e.Value?.ToString()))" />
+}
+else
+{
+    <MudTextField T="string" Value="_texte" ValueChanged="ChangerAsync"
+                  Label="Compétence gagnée" Placeholder="ex. Solitaire (4+)" MaxLength="100"
+                  Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                  Error="@(_erreur is not null)" ErrorText="@_erreur"
+                  Class="@Class" Style="min-width:160px" UserAttributes="_attributs" />
+}
+<datalist id="@_id">
+    @foreach (var s in Competences)
+    {
+        <option value="@s.Nom"></option>
+    }
+</datalist>
+
+@code {
+    /// <summary>Catalogue de la version de règles de la ligue.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<Skill> Competences { get; set; } = [];
+    [Parameter] public int? Value { get; set; }
+    [Parameter] public EventCallback<int?> ValueChanged { get; set; }
+    [Parameter] public bool Natif { get; set; }
+    [Parameter] public string? Class { get; set; }
+
+    readonly string _id = $"competences-{Guid.NewGuid():N}";
+    Dictionary<string, object> _attributs = [];
+    string? _texte;
+    string? _erreur;
+    int? _valeurAffichee;
+    bool _initialise;
+
+    protected override void OnInitialized() =>
+        _attributs = new() { ["list"] = _id, ["autocomplete"] = "off" };
+
+    protected override void OnParametersSet()
+    {
+        // Ne réécrit le texte que si la valeur change depuis l'extérieur : un
+        // texte inconnu en cours de correction reste affiché avec son erreur.
+        if (_initialise && Value == _valeurAffichee) return;
+        _initialise = true;
+        _valeurAffichee = Value;
+        _texte = Competences.FirstOrDefault(s => s.Id == Value)?.Nom;
+        _erreur = null;
+    }
+
+    async Task ChangerAsync(string? texte)
+    {
+        _texte = texte;
+        var saisie = texte?.Trim();
+        var trouvee = string.IsNullOrEmpty(saisie) ? null
+            : Competences.FirstOrDefault(s => string.Equals(s.Nom, saisie, StringComparison.OrdinalIgnoreCase));
+        _erreur = !string.IsNullOrEmpty(saisie) && trouvee is null ? "Pas au catalogue" : null;
+        if (trouvee is not null) _texte = trouvee.Nom;
+        _valeurAffichee = trouvee?.Id;
+        await ValueChanged.InvokeAsync(trouvee?.Id);
+    }
+}

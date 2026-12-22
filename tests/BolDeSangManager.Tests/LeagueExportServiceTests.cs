@@ -509,9 +509,15 @@ public class LeagueExportServiceTests : IDisposable
             var match = await DataSeeder.SeedMatchAsync(db, equipes[0].Id, equipes[1].Id, div.Id);
             var gromag = await db.TeamPlayers.SingleAsync(p => p.Nom == "Gromag");
             gromag.Haines = "Orque,Nain";
+            // Compétence gagnée en match : voyage par NOM, comme les améliorations.
+            var cat = await DataSeeder.GetOrCreateCategorieAsync(db, ligue.RulesVersionId);
+            var solitaire = new Skill { RulesVersionId = ligue.RulesVersionId, Nom = "Solitaire (4+)",
+                Categorie = SkillCategory.Generale, SkillCategoryDefId = cat };
+            db.Skills.Add(solitaire);
+            await db.SaveChangesAsync();
             var feuille = new MatchSheet { MatchId = match.Id, SaisiParId = commissaire.Id };
             feuille.RecordsJoueurs.Add(new MatchPlayerRecord { TeamPlayerId = gromag.Id, EstCoteDomicile = true,
-                Blessure = InjuryType.ManqueSuivant, HaineCible = "Orque" });
+                Blessure = InjuryType.ManqueSuivant, HaineCible = "Orque", CompetenceGagneeSkillId = solitaire.Id });
             db.MatchSheets.Add(feuille);
             await db.SaveChangesAsync();
         }
@@ -532,6 +538,8 @@ public class LeagueExportServiceTests : IDisposable
         Assert.Equal("Orque,Nain", joueur.Haines);
         var record = await verif.MatchPlayerRecords.SingleAsync(r => r.TeamPlayerId == joueur.Id);
         Assert.Equal("Orque", record.HaineCible);
+        var competence = await verif.Skills.FindAsync(record.CompetenceGagneeSkillId);
+        Assert.Equal("Solitaire (4+)", competence?.Nom);
     }
 
     [Fact]

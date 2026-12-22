@@ -60,7 +60,8 @@ public class BaremeAmelioration
         var basePrix = type switch
         {
             ImprovementType.AleaPrimaire or ImprovementType.SelectionPrimaire       => HaussePrincipale,
-            ImprovementType.AleaSecondaire or ImprovementType.SelectionSecondaire   => HausseSecondaire,
+            ImprovementType.AleaSecondaire or ImprovementType.SelectionSecondaire
+                or ImprovementType.CompetenceGagneeEnMatch                          => HausseSecondaire,
             ImprovementType.AmeliorationCarac or ImprovementType.AmeliorationForceArmure
                 => HausseStat(stat),
             _ => 0
@@ -84,7 +85,8 @@ public class BaremeAmelioration
 
     public static bool EstCompetence(ImprovementType type) =>
         type is ImprovementType.AleaPrimaire or ImprovementType.SelectionPrimaire
-             or ImprovementType.AleaSecondaire or ImprovementType.SelectionSecondaire;
+             or ImprovementType.AleaSecondaire or ImprovementType.SelectionSecondaire
+             or ImprovementType.CompetenceGagneeEnMatch;
 
     // ── Coût en PSP, par rang ────────────────────────────────────────────────
 

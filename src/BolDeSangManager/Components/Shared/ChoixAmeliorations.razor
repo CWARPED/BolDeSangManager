@@ -31,6 +31,16 @@ else
                     <span style="@(reste < 0 ? "color:var(--mud-palette-error)" : "")"> · reste <b>@reste</b></span>
                 }
             </MudText>
+            @if (j.PlayerPosition?.AccesCategories.Count > 0)
+            {
+                var acces = j.PlayerPosition.AccesCategories;
+                @* Rappel des accès en toutes lettres : c'est ce qui décide du prix
+                   (principale / secondaire) de la compétence achetée. *@
+                <MudText Typo="Typo.caption" Class="d-block" Style="line-height:1.4">
+                    <span style="color:#90caf9">Principale&nbsp;:</span> <b>@CategoryAccessHelpers.NomsAcces(acces, principal: true)</b>
+                    <span style="white-space:nowrap"> · <span style="color:#ce93d8">Secondaire&nbsp;:</span> <b>@CategoryAccessHelpers.NomsAcces(acces, principal: false)</b></span>
+                </MudText>
+            }
             <CaracteristiquesJoueur Joueur="j" OnCompetenceClick="OnCompetenceClick" />
 
             @for (int i = 0; i < lignes.Count; i++)
@@ -59,8 +69,18 @@ else
                             <MudSelect T="int?" Value="l.SkillId" Label="Compétence"
                                        ValueChanged="@(v => ChoisirCompetence(j, l, v))"
                                        Variant="Variant.Outlined" Margin="Margin.Dense">
+                                @{ string? groupe = null; int titre = 0; }
                                 @foreach (var c in Proposees(j, l))
                                 {
+                                    var g = Groupe(c);
+                                    if (g != groupe)
+                                    {
+                                        groupe = g;
+                                        @* Titre de groupe : élément désactivé (valeur négative jamais choisie). *@
+                                        <MudSelectItem T="int?" Value="@((int?)(--titre))" Disabled="true">
+                                            <b style="color:@(c.HorsAcces ? "var(--mud-palette-warning)" : c.EstPrincipale ? "#90caf9" : "#ce93d8")">@g</b>
+                                        </MudSelectItem>
+                                    }
                                     <MudSelectItem T="int?" Value="@((int?)c.Skill.Id)">@Etiquette(c)</MudSelectItem>
                                 }
                             </MudSelect>
@@ -175,6 +195,7 @@ else
 
     void ChoisirCompetence(TeamPlayer j, Ligne l, int? skillId)
     {
+        if (skillId < 0) return;   // titre de groupe, jamais une compétence
         l.SkillId = skillId;
         var skill = skillId is int id ? Competences.FirstOrDefault(s => s.Id == id) : null;
         // Principale / secondaire DÉDUITE des accès du poste ; hors accès = secondaire.
@@ -193,7 +214,7 @@ else
         for (int i = 0; i < lignes.Count; i++)
         {
             var l = lignes[i];
-            var rang = j.Improvements.Count + i + 1;
+            var rang = LimitesAmelioration.NombreProgressions(j) + i + 1;
             var type = l.EstCarac ? ImprovementType.AmeliorationCarac
                      : l.EstPrincipale ? ImprovementType.SelectionPrimaire : ImprovementType.SelectionSecondaire;
             var proposition = l.Complete || l.EstCarac ? Bareme.CoutPsp(type, rang) : 0;
@@ -218,14 +239,17 @@ else
             courante.HorsAcces, exclues);
     }
 
+    /// <summary>Titre de groupe de la liste : Principale, Secondaire, puis Hors accès.</summary>
+    static string Groupe(AccesCompetencesHelpers.CompetenceProposee c) =>
+        c.HorsAcces ? "Hors accès" : c.EstPrincipale ? "Principale" : "Secondaire";
+
     string Etiquette(AccesCompetencesHelpers.CompetenceProposee c)
     {
         var cat = c.Skill.SkillCategoryDef?.Nom ?? "?";
         var elite = c.Skill.EstElite ? " ⭐" : "";
         var type = c.EstPrincipale ? ImprovementType.SelectionPrimaire : ImprovementType.SelectionSecondaire;
-        var marque = c.HorsAcces
-            ? "⚠ hors accès"
-            : $"{(c.EstPrincipale ? "principale" : "secondaire")} +{Bareme.Hausse(type, null, c.Skill.EstElite) / 1000}k";
+        // Le groupe (titre au-dessus) dit déjà principale / secondaire.
+        var marque = c.HorsAcces ? "⚠" : $"+{Bareme.Hausse(type, null, c.Skill.EstElite) / 1000}k";
         return $"{c.Skill.Nom}{elite} — {cat} · {marque}";
     }
 

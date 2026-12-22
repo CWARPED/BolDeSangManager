@@ -299,6 +299,7 @@ public class MatchService(
         var figee = DisplayHelpers.EquipesFigees(match.Division?.League);
         feuille.SansEffetEquipe = figee;
         if (figee) NeutraliserPourResurrection(feuille, records);
+        await ValiderCompetencesGagneesAsync(records, match.Division?.League?.RulesVersionId);
 
         feuille.MatchId = matchId;
         feuille.SaisiParId = saisiParId;
@@ -336,6 +337,7 @@ public class MatchService(
 
             // Traiter les blessures
             await TraiterBlessuresAsync(records, matchId);
+            await AppliquerCompetencesGagneesAsync(records, feuille.Id);
 
             // Ajouter les PSP aux joueurs
             await MettreAJourPSPJoueursAsync(records, matchId);
@@ -913,7 +915,69 @@ public class MatchService(
         {
             r.PspGagnes = 0;
             r.HaineCible = null;
+            r.CompetenceGagneeSkillId = null;
         }
+    }
+
+    /// <summary>
+    /// La compétence gagnée en match doit appartenir à la version de règles de
+    /// la ligue : l'écran ne propose que celle-ci, mais la valeur vient du client.
+    /// </summary>
+    private async Task ValiderCompetencesGagneesAsync(IEnumerable<MatchPlayerRecord> records, int? rulesVersionId)
+    {
+        var ids = records.Where(r => r.CompetenceGagneeSkillId is not null)
+            .Select(r => r.CompetenceGagneeSkillId!.Value).Distinct().ToList();
+        if (ids.Count == 0) return;
+        var valides = await db.Skills.CountAsync(s => ids.Contains(s.Id) && s.RulesVersionId == rulesVersionId);
+        if (valides != ids.Count)
+            throw new InvalidOperationException("Compétence gagnée inconnue dans la version de règles de la ligue.");
+    }
+
+    /// <summary>
+    /// Compétence gagnée PENDANT le match : une amélioration à 0 PSP, rattachée
+    /// à la feuille (MatchSheetId) pour qu'une correction la retire avec le
+    /// reste. Déjà possédée (poste ou acquise) → rien, et on l'oublie sur la
+    /// feuille : sinon la correction retirerait une compétence antérieure.
+    /// </summary>
+    private async Task AppliquerCompetencesGagneesAsync(List<MatchPlayerRecord> records, int feuilleId)
+    {
+        var avec = records.Where(r => r.CompetenceGagneeSkillId is not null).ToList();
+        if (avec.Count == 0) return;
+
+        var ids = avec.Select(r => r.TeamPlayerId).Distinct().ToList();
+        var joueurs = await db.TeamPlayers
+            .Include(j => j.PlayerPosition).ThenInclude(p => p.CompetencesDepart)
+            .Include(j => j.Competences)
+            .Where(j => ids.Contains(j.Id))
+            .ToDictionaryAsync(j => j.Id);
+
+        foreach (var record in avec)
+        {
+            var skillId = record.CompetenceGagneeSkillId!.Value;
+            if (!joueurs.TryGetValue(record.TeamPlayerId, out var joueur)) { record.CompetenceGagneeSkillId = null; continue; }
+
+            var possedee = joueur.Competences.Any(c => c.SkillId == skillId)
+                || joueur.PlayerPosition.CompetencesDepart.Any(c => c.SkillId == skillId);
+            if (possedee) { record.CompetenceGagneeSkillId = null; continue; }
+
+            var competence = new TeamPlayerSkill { TeamPlayerId = joueur.Id, SkillId = skillId, EstCompetenceDepart = false };
+            db.TeamPlayerSkills.Add(competence);
+            joueur.Competences.Add(competence);   // deux lignes du même joueur : pas de doublon
+            db.PlayerImprovements.Add(new PlayerImprovement
+            {
+                TeamPlayerId = joueur.Id,
+                Palier = 0,   // hors rang
+                Type = ImprovementType.CompetenceGagneeEnMatch,
+                SkillId = skillId,
+                PspDepensee = 0,
+                ValeurHausse = BolDeSangManager.Data.Seeding.ImprovementThresholds.HausseValeur(ImprovementType.SelectionSecondaire),
+                MatchSheetId = feuilleId,
+                AppliqueLe = DateTime.UtcNow
+            });
+            logger.LogInformation("Joueur {NomJoueur} (id={Id}) gagne la compétence id={SkillId} en match (feuille id={FeuilleId})",
+                joueur.Nom, joueur.Id, skillId, feuilleId);
+        }
+        await db.SaveChangesAsync();
     }
 
     private static void ValiderBlessures(IEnumerable<MatchPlayerRecord> records)
@@ -1116,6 +1180,8 @@ public class MatchService(
         // avant un passage en résurrection se corrige comme un match normal.
         var figee = feuille.SansEffetEquipe;
         if (figee) NeutraliserPourResurrection(feuilleModifiee, nouveauxRecords);
+        // AVANT toute inversion, comme ValiderBlessures.
+        await ValiderCompetencesGagneesAsync(nouveauxRecords, match.Division?.League?.RulesVersionId);
 
         // Inverser stats d'équipes
         dom.NombreMatchsJoues--;
@@ -1322,6 +1388,9 @@ public class MatchService(
         if (!figee)
         {
             await TraiterBlessuresAsync(nouveauxRecords, matchId);
+            // L'ancienne compétence gagnée a été retirée plus haut avec les
+            // améliorations rattachées à la feuille (MatchSheetId).
+            await AppliquerCompetencesGagneesAsync(nouveauxRecords, feuille.Id);
             await MettreAJourPSPJoueursAsync(nouveauxRecords, matchId);
         }
 

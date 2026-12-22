@@ -39,6 +39,18 @@ public static class CategoryAccessHelpers
     /// <summary>
     /// Rendu compact des accès d'un poste, ex. « G · A · F ». Renvoie « — » si aucun accès.
     /// </summary>
+    /// <summary>
+    /// Accès d'un poste en toutes lettres (« Agilité, Générale »), pour le
+    /// rappel de l'après-match : les codes à une lettre ne se lisent pas sans
+    /// les connaître. « — » si aucun accès de ce type.
+    /// </summary>
+    public static string NomsAcces(IEnumerable<PlayerPositionCategoryAccess> acces, bool principal)
+    {
+        var noms = acces.Where(a => a.EstPrincipale == principal && a.SkillCategoryDef is not null)
+            .Select(a => a.SkillCategoryDef!.Nom).OrderBy(n => n).ToList();
+        return noms.Count == 0 ? "—" : string.Join(", ", noms);
+    }
+
     public static string FormatAcces(IEnumerable<SkillCategoryDef> categories)
     {
         var codes = categories.OrderBy(c => c.Nom).Select(c => c.Code).ToList();

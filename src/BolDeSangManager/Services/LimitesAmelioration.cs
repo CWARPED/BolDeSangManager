@@ -64,9 +64,16 @@ public static class LimitesAmelioration
         _ => stat.ToString()
     };
 
+    /// <summary>
+    /// Améliorations qui comptent pour la progression (limite des 6 et rang du
+    /// coût PSP). Une compétence gagnée en match n'en fait pas partie.
+    /// </summary>
+    public static int NombreProgressions(TeamPlayer joueur) =>
+        joueur.Improvements.Count(i => i.Type != ImprovementType.CompetenceGagneeEnMatch);
+
     /// <summary>Refus si le joueur a déjà atteint le maximum, en comptant les <paramref name="enAttente"/> lignes de l'écran.</summary>
     public static string? RefusNombre(TeamPlayer joueur, int enAttente = 0) =>
-        joueur.Improvements.Count + enAttente >= MaxAmeliorations
+        NombreProgressions(joueur) + enAttente >= MaxAmeliorations
             ? $"{joueur.Nom} a déjà {MaxAmeliorations} améliorations (maximum LRB)."
             : null;
 

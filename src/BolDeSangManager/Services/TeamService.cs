@@ -972,7 +972,7 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
         if (requiertStat && statAmelioree is null)
             throw new InvalidOperationException("Une stat ciblée est requise pour ce type d'amélioration.");
 
-        var prochainPalier = joueur.Improvements.Count + 1;
+        var prochainPalier = LimitesAmelioration.NombreProgressions(joueur) + 1;
         var hausse = ImprovementThresholds.HausseValeur(type, statAmelioree);
 
         // Débit de la cagnotte

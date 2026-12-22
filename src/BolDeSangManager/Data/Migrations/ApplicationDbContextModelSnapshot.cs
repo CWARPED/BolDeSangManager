@@ -529,6 +529,9 @@ namespace BolDeSangManager.Migrations
                     b.Property<int?>("Blessure")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("CompetenceGagneeSkillId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("Deviations")
                         .HasColumnType("INTEGER");
 

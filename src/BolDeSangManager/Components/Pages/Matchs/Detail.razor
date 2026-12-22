@@ -136,7 +136,7 @@ else
                                   PspCalcule="PspCalcules" EstMvp="@(l => EstMvp(l, true))"
                                   OnBasculerMvp="@(l => BasculerMvp(l, true))"
                                   OnAjouter="AjouterLigne" SuggestionsHaine="_suggestionsHaine"
-                                  AvecPsp="!_figee" AvecHaine="!_figee" />
+                                  AvecPsp="!_figee" AvecHaine="!_figee" Competences="_competencesCatalogue" />
         }
         else
         {
@@ -166,7 +166,7 @@ else
                                   PspCalcule="PspCalcules" EstMvp="@(l => EstMvp(l, false))"
                                   OnBasculerMvp="@(l => BasculerMvp(l, false))"
                                   OnAjouter="AjouterLigne" SuggestionsHaine="_suggestionsHaine"
-                                  AvecPsp="!_figee" AvecHaine="!_figee" />
+                                  AvecPsp="!_figee" AvecHaine="!_figee" Competences="_competencesCatalogue" />
         }
         else
         {
@@ -328,6 +328,10 @@ else
                         {
                             <div class="mud-text-secondary" style="font-size:0.8em">@HaineHelpers.Libelle(r.HaineCible)</div>
                         }
+                        @if (NomCompetenceGagnee(r) is { } gagnee)
+                        {
+                            <div class="mud-text-secondary" style="font-size:0.8em">✨ @gagnee</div>
+                        }
                     </MudTd>
                 </RowTemplate>
             </MudTable>
@@ -364,6 +368,10 @@ else
                         @if (aHaine)
                         {
                             <MudText Typo="Typo.caption" Color="Color.Secondary">@HaineHelpers.Libelle(r.HaineCible)</MudText>
+                        }
+                        @if (NomCompetenceGagnee(r) is { } gagneeTel)
+                        {
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">✨ @gagneeTel</MudText>
                         }
                     </div>
                 }
@@ -408,6 +416,11 @@ else
 
     Match? _match;
     List<string> _suggestionsHaine = [];
+    List<Skill> _competencesCatalogue = [];
+
+    /// <summary>Nom d'une compétence gagnée en match, pour l'affichage de la feuille.</summary>
+    string? NomCompetenceGagnee(MatchPlayerRecord r) =>
+        r.CompetenceGagneeSkillId is { } id ? _competencesCatalogue.FirstOrDefault(s => s.Id == id)?.Nom : null;
     bool _estCommissaire;
     bool _estCoachDuMatch;
     bool _modeEdition;
@@ -469,7 +482,10 @@ else
 
         // Suggestions de Haine (#28) pour la correction : mots-clés de la version.
         if (_match?.Division?.League is { } ligueHaine)
+        {
             _suggestionsHaine = await HaineService.GetSuggestionsAsync(ligueHaine.RulesVersionId);
+            _competencesCatalogue = await TeamService.GetCompetencesAsync(rulesVersionId: ligueHaine.RulesVersionId);
+        }
 
         var authState = await AuthProvider.GetAuthenticationStateAsync();
         var userId = authState.User.FindFirst(c => c.Type.Contains("nameidentifier"))?.Value ?? "";
@@ -606,6 +622,7 @@ else
         Blessure              = r.Blessure,
         StatAffectee          = r.StatAffectee,
         HaineCible            = r.HaineCible,
+        CompetenceGagneeSkillId = r.CompetenceGagneeSkillId,
     };
 
     /// <summary>
@@ -681,6 +698,11 @@ else
                         {
                             <SelecteurHaine Suggestions="_suggestionsHaine" Value="@r.HaineCible"
                                             ValueChanged="@(v => r.HaineCible = v)" />
+                        }
+                        @if (!_figee)
+                        {
+                            <SelecteurCompetenceGagnee Competences="_competencesCatalogue" Value="@r.CompetenceGagneeSkillId"
+                                                       ValueChanged="@(v => r.CompetenceGagneeSkillId = v)" />
                         }
                     </MudStack>
                 </div>
@@ -836,6 +858,7 @@ else
                 Blessure     = r.Blessure,
                 StatAffectee = r.Blessure == InjuryType.Sequelle ? r.StatAffectee : null,
                 HaineCible   = BlessureHelpers.PermetHaine(r.Blessure) ? r.HaineCible : null,
+                CompetenceGagneeSkillId = r.CompetenceGagneeSkillId,
             }).ToList();
 
             await MatchService.ModifierFeuilleAsync(Id, feuilleModifiee, records, _userId);

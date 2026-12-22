@@ -259,7 +259,7 @@ else
                             </div>
                         </MudTd>
                         <MudTd DataLabel="PSP" Style="text-align:center">@j.PointsStarPlayer</MudTd>
-                        <MudTd DataLabel="Améliorations" Style="text-align:center">@j.Improvements.Count</MudTd>
+                        <MudTd DataLabel="Améliorations" Style="text-align:center">@LimitesAmelioration.NombreProgressions(j)</MudTd>
                         <MudTd DataLabel="Valeur" Style="text-align:center">@ValeurJoueurCalculator.Calculer(j, ValeurJoueurCalculator.BaremeDe(_equipe)).ToString("N0")</MudTd>
                         <MudTd DataLabel="Statut">
                             @if (j.ManqueSuivantMatch)
@@ -402,7 +402,7 @@ else
                             <MudTd DataLabel="Compétences">
                                 <MudText Typo="Typo.caption">@CompetencesJoueur(j)</MudText>
                             </MudTd>
-                            <MudTd DataLabel="Améliorations" Style="text-align:center">@j.Improvements.Count</MudTd>
+                            <MudTd DataLabel="Améliorations" Style="text-align:center">@LimitesAmelioration.NombreProgressions(j)</MudTd>
                             @if (_peutEditerJoueurs)
                             {
                                 <MudTd Style="text-align:right">@CrayonJoueur(j)</MudTd>
@@ -561,7 +561,7 @@ else
                             <MudTd DataLabel="N°">@j.Numero</MudTd>
                             <MudTd DataLabel="Joueur">@j.Nom</MudTd>
                             <MudTd DataLabel="PSP" Style="text-align:center"><b>@j.PointsStarPlayer</b></MudTd>
-                            <MudTd DataLabel="Améliorations" Style="text-align:center">@j.Improvements.Count</MudTd>
+                            <MudTd DataLabel="Améliorations" Style="text-align:center">@LimitesAmelioration.NombreProgressions(j)</MudTd>
                             @if (_estCommissaire)
                             {
                                 <MudTd DataLabel="Action" Style="text-align:center">

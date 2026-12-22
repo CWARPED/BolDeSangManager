@@ -27,7 +27,11 @@ public class LeagueExportService(
     public async Task<byte[]> ExportAsync(int ligueId)
     {
         var ligue = await LoadFullAsync(ligueId);
-        var dto = ToDto(ligue);
+        // Compétences gagnées en match : exportées par NOM (portabilité).
+        var nomsCompetences = await db.Skills.AsNoTracking()
+            .Where(s => s.RulesVersionId == ligue.RulesVersionId)
+            .ToDictionaryAsync(s => s.Id, s => s.Nom);
+        var dto = ToDto(ligue, nomsCompetences);
         logger.LogInformation("Export ligue id={Id} ({Nom})", ligue.Id, ligue.Nom);
         return JsonSerializer.SerializeToUtf8Bytes(dto, JsonOpts);
     }
@@ -156,7 +160,7 @@ public class LeagueExportService(
         await db.SaveChangesAsync();
     }
 
-    private static LeagueExportDto ToDto(League ligue)
+    private static LeagueExportDto ToDto(League ligue, IReadOnlyDictionary<int, string> nomsCompetences)
     {
         var bareme = BaremeAmelioration.DeVersion(ligue.RulesVersion);
 
@@ -276,7 +280,9 @@ public class LeagueExportService(
                         PspGagnes: r.PspGagnes,
                         Blessure: r.Blessure,
                         StatAffectee: r.StatAffectee,
-                        Haine: r.HaineCible   // #28
+                        Haine: r.HaineCible,   // #28
+                        CompetenceGagnee: r.CompetenceGagneeSkillId is { } cg
+                            ? nomsCompetences.GetValueOrDefault(cg) : null
                     )).ToList()
                 )
             )).ToList();
@@ -689,7 +695,10 @@ public class LeagueExportService(
                         PspGagnes = r.PspGagnes,
                         Blessure = r.Blessure is { } bl ? BlessureHelpers.NormaliserImport(bl, r.StatAffectee).type : null,
                         StatAffectee = r.Blessure is { } bl2 ? BlessureHelpers.NormaliserImport(bl2, r.StatAffectee).stat : null,
-                        HaineCible = r.Haine   // #28
+                        HaineCible = r.Haine,   // #28
+                        CompetenceGagneeSkillId = string.IsNullOrWhiteSpace(r.CompetenceGagnee) ? null
+                            : (await db.Skills.FirstOrDefaultAsync(s => s.Nom == r.CompetenceGagnee
+                                && s.RulesVersionId == rulesVersion.Id))?.Id
                     });
                 }
                 await db.SaveChangesAsync();
@@ -891,5 +900,7 @@ record RecordJoueurExportDto(
     bool? EstCoteDomicile = null,
     // Cible de la Haine gagnée sur cette blessure (#28), ex. « Orque ».
     // Optionnelle (rétrocompat).
-    string? Haine = null
+    string? Haine = null,
+    // Compétence gagnée pendant le match, par nom. Optionnelle (rétrocompat).
+    string? CompetenceGagnee = null
 );

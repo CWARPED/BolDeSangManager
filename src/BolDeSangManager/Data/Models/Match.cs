@@ -181,5 +181,15 @@ public class MatchPlayerRecord
     /// </summary>
     public string? HaineCible { get; set; }
 
+    /// <summary>
+    /// Compétence du catalogue gagnée PENDANT ce match (Solitaire, Navigateur
+    /// du Warp…). Même invariant que <see cref="HaineCible"/> : renseignée
+    /// SEULEMENT si la feuille l'a réellement ajoutée au joueur, pour qu'une
+    /// correction ne retire jamais une compétence qu'il avait avant le match.
+    /// <c>int?</c> sans FK ni navigation : une FK reconstruirait toute la table
+    /// sous SQLite.
+    /// </summary>
+    public int? CompetenceGagneeSkillId { get; set; }
+
     public bool AManqueLeMatch { get; set; } = false; // Absent avant le match
 }

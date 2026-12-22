@@ -30,6 +30,9 @@ public sealed class LigneSaisieJoueur
     public AffectedStat? StatAffectee          { get; set; }
     public string?       HaineCible            { get; set; }
 
+    /// <summary>Compétence du catalogue gagnée pendant le match (Solitaire…).</summary>
+    public int?          CompetenceGagneeSkillId { get; set; }
+
     /// <summary>PSP forcée à la main. null = suivre le barème.</summary>
     public int?          PspSaisie             { get; set; }
 

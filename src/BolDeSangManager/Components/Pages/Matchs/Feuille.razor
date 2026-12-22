@@ -227,7 +227,7 @@ else
                                           PspCalcule="PspCalcules" EstMvp="@(l => l.EstMVP)"
                                           OnBasculerMvp="@(l => ToggleMvp(_recordsDomicile, l))"
                                           OnAjouter="AjouterLigne" SuggestionsHaine="_suggestionsHaine"
-                                          AvecPsp="!_figee" AvecHaine="!_figee" />
+                                          AvecPsp="!_figee" AvecHaine="!_figee" Competences="_competencesCatalogue" />
                 }
                 else
                 {
@@ -274,6 +274,10 @@ else
                                 @PspSection(r)
                             }
                             @InjurySection(r)
+                            @if (!_figee)
+                            {
+                                @CompetenceSection(r)
+                            }
                         </div>
                     </MudPaper>
                 }
@@ -301,7 +305,7 @@ else
                                           PspCalcule="PspCalcules" EstMvp="@(l => l.EstMVP)"
                                           OnBasculerMvp="@(l => ToggleMvp(_recordsExterieur, l))"
                                           OnAjouter="AjouterLigne" SuggestionsHaine="_suggestionsHaine"
-                                          AvecPsp="!_figee" AvecHaine="!_figee" />
+                                          AvecPsp="!_figee" AvecHaine="!_figee" Competences="_competencesCatalogue" />
                 }
                 else
                 {
@@ -348,6 +352,10 @@ else
                                 @PspSection(r)
                             }
                             @InjurySection(r)
+                            @if (!_figee)
+                            {
+                                @CompetenceSection(r)
+                            }
                         </div>
                     </MudPaper>
                 }
@@ -447,6 +455,8 @@ else
     bool _estCommissaire;
     HashSet<int> _blessuresOuvertes = [];
     List<string> _suggestionsHaine = [];
+    List<Skill> _competencesCatalogue = [];
+    readonly HashSet<int> _competencesOuvertes = [];
 
     int _tdDomicile    => _recordsDomicile.Sum(r => r.Touchdowns);
     int _tdExterieur   => _recordsExterieur.Sum(r => r.Touchdowns);
@@ -619,6 +629,31 @@ else
               </MudButton>;
     }
 
+    /// <summary>
+    /// Compétence gagnée PENDANT le match (Solitaire, Navigateur du Warp…) :
+    /// repliée par défaut, comme la blessure, pour ne pas charger la carte.
+    /// </summary>
+    RenderFragment CompetenceSection(LigneSaisieJoueur r)
+    {
+        bool ouvert = _competencesOuvertes.Contains(r.TeamPlayerId) || r.CompetenceGagneeSkillId.HasValue;
+        return ouvert
+            ? @<div style="border-top:1px solid rgba(255,255,255,0.08);margin-top:8px;padding-top:8px">
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                    <div style="flex:1">
+                        <SelecteurCompetenceGagnee Competences="_competencesCatalogue" Value="@r.CompetenceGagneeSkillId"
+                                                   ValueChanged="@(v => r.CompetenceGagneeSkillId = v)" />
+                    </div>
+                    <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" title="Effacer"
+                                   OnClick="@(() => { r.CompetenceGagneeSkillId = null; _competencesOuvertes.Remove(r.TeamPlayerId); })" />
+                </MudStack>
+              </div>
+            : @<MudButton Variant="Variant.Text" Color="Color.Default" FullWidth="true" Size="Size.Small"
+                          StartIcon="@Icons.Material.Outlined.AutoAwesome" Style="opacity:0.6"
+                          OnClick="@(() => _competencesOuvertes.Add(r.TeamPlayerId))">
+                  Compétence gagnée
+              </MudButton>;
+    }
+
     // ─── Cycle de vie ─────────────────────────────────────────────────────────
 
     protected override async Task OnInitializedAsync()
@@ -642,7 +677,10 @@ else
 
         // Suggestions de Haine (#28) : mots-clés de la version, saisie libre.
         if (_match.Division?.League is { } ligueHaine)
+        {
             _suggestionsHaine = await HaineService.GetSuggestionsAsync(ligueHaine.RulesVersionId);
+            _competencesCatalogue = await TeamService.GetCompetencesAsync(rulesVersionId: ligueHaine.RulesVersionId);
+        }
 
         var estCoach = _match.EquipeDomicile?.CoachId == _userId || _match.EquipeExterieur?.CoachId == _userId;
         _estCoach = estCoach;
@@ -762,6 +800,7 @@ else
                     Blessure              = r.Blessure,
                     StatAffectee          = r.Blessure == InjuryType.Sequelle ? r.StatAffectee : null,
                     HaineCible            = BlessureHelpers.PermetHaine(r.Blessure) ? r.HaineCible : null,
+                    CompetenceGagneeSkillId = r.CompetenceGagneeSkillId,
                     PspGagnes             = PspDe(r)
                 }).ToList();
 

@@ -24,6 +24,7 @@
     .tableau-saisie .poste { color:var(--mud-palette-text-secondary); font-size:0.7rem; white-space:nowrap;
                              overflow:hidden; text-overflow:ellipsis }
     .tableau-saisie .col-blessure { min-width:170px; text-align:left; padding-right:8px }
+    .tableau-saisie .col-competence { min-width:170px; text-align:left; padding-right:8px }
     .tableau-saisie .cellule { width:44px; height:36px; text-align:center; font-size:1rem; color:inherit;
                                background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.15);
                                border-radius:6px; color-scheme:dark; -moz-appearance:textfield }
@@ -54,6 +55,10 @@
                     <th title="Points Star Player">PSP</th>
                 }
                 <th class="col-blessure">Blessure</th>
+                @if (AvecHaine)
+                {
+                    <th class="col-competence" title="Compétence gagnée pendant le match">Compétence gagnée</th>
+                }
             </tr>
         </thead>
         <tbody>
@@ -119,6 +124,13 @@
                                             ValueChanged="@(v => l.HaineCible = v)" Class="mt-1" />
                         }
                     </td>
+                    @if (AvecHaine)
+                    {
+                        <td class="col-competence">
+                            <SelecteurCompetenceGagnee Natif="true" Competences="Competences" Value="@l.CompetenceGagneeSkillId"
+                                                       ValueChanged="@(v => ModifierAsync(l, () => l.CompetenceGagneeSkillId = v))" />
+                        </td>
+                    }
                 </tr>
             }
         </tbody>
@@ -141,6 +153,9 @@
     [Parameter] public EventCallback<LigneSaisieJoueur> OnAjouter { get; set; }
 
     [Parameter] public IReadOnlyList<string> SuggestionsHaine { get; set; } = [];
+
+    /// <summary>Catalogue de la version, pour la compétence gagnée en match.</summary>
+    [Parameter] public IReadOnlyList<Skill> Competences { get; set; } = [];
 
     /// <summary>Colonne PSP. Masquée en mode résurrection (aucun PSP gagné).</summary>
     [Parameter] public bool AvecPsp { get; set; } = true;
