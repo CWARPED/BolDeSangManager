@@ -28,7 +28,7 @@
     </div>
 }
 @{
-    var skills = Joueur.Competences.Select(c => c.Skill).Where(s => s is not null).Cast<Skill>().ToList();
+    var skills = CompetencesJoueurHelpers.Possedees(Joueur);
     var haines = Joueur.Haines.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 }
 <MudText Typo="Typo.caption" Class="d-block" Style="line-height:1.3">

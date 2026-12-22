@@ -438,11 +438,7 @@ else
     /// </summary>
     RenderFragment CompetencesJoueur(TeamPlayer j) => builder =>
     {
-        var skills = (j.PlayerPosition?.CompetencesDepart.Select(c => c.Skill) ?? [])
-            .Concat(j.Competences.Where(c => !c.EstCompetenceDepart).Select(c => c.Skill))
-            .Where(s => s is not null)
-            .Cast<Skill>()
-            .ToList();
+        var skills = CompetencesJoueurHelpers.Possedees(j);
         for (int i = 0; i < skills.Count; i++)
         {
             var sk = skills[i];
