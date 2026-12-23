@@ -69,9 +69,16 @@ else
         var userId = authState.User.FindFirst(c => c.Type.Contains("nameidentifier"))?.Value ?? "";
         var equipes = await TeamService.GetEquipesCoachAsync(userId);
 
-        if (equipes.Count == 1)
+        // Une seule équipe « vivante » (ligue non terminée) : on y va tout droit,
+        // même si le coach garde des équipes de ligues terminées. Celles-ci
+        // restent listées dans « Mon profil » et sur la fiche de leur ligue.
+        var actives = equipes.Where(e => !Terminee(e)).ToList();
+        var cible = equipes.Count == 1 ? equipes[0]
+                  : actives.Count == 1 ? actives[0]
+                  : null;
+        if (cible is not null)
         {
-            Nav.NavigateTo($"/equipes/{equipes[0].Id}", replace: true);
+            Nav.NavigateTo($"/equipes/{cible.Id}", replace: true);
             return;
         }
 

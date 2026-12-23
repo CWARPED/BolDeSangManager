@@ -8,7 +8,7 @@
 **Cycle de vie d'une ligue** :
 `Creation` → `Inscription` → `EnCours` → `PlayOffs` → `Termine`
 
-⚠️ Depuis, les rôles Identity réels sont `Admin`, `GrandCommissaire` et `Coach` : le rôle `Commissaire` n'existe plus (`DbSeeder` le migre vers `Admin`), donc `IsInRole("Commissaire")` est toujours faux. « Commissaire d'une ligue » = son créateur (`League.CommissaireId`) ou un coach promu (`LeagueCommissioner`). Toujours passer par `IAuthorizationService.PeutGererLigueAsync(userId, ligueId)`.
+⚠️ Depuis, les rôles Identity réels sont `Admin`, `GrandCommissaire` et `Coach` : le rôle `Commissaire` n'existe plus (`DbSeeder` le migre vers `Admin`), donc `IsInRole("Commissaire")` est toujours faux. « Commissaire d'une ligue » = son créateur (`League.CommissaireId`) ou un coach promu (`LeagueCommissioner`). Toujours passer par `IAuthorizationService.PeutGererLigueAsync(userId, ligueId)`. ⚠️ `PeutGererLigueAsync` ne regarde PAS `League.CommissaireId` : le créateur passe parce qu'il est Admin ou Grand commissaire. La fiche d'équipe teste donc « créateur OU `PeutGererLigueAsync` » pour le choix de la divinité, la correction des PSP et la levée du brouillard. Limite connue : `TeamService.DefinirDiviniteAsync` et `CorrigerXpAsync` ne vérifient pas eux-mêmes l'appelant (seul l'écran filtre).
 
 **Édition des paramètres d'une ligue** (`LeagueService.ModifierLigueAsync`, écran
 `Ligues/Creer.razor` servi aussi sur `/ligues/{id}/modifier`) : **deux verrous distincts**,

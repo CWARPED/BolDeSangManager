@@ -43,9 +43,41 @@ else if (!_ligues.Any())
 }
 else
 {
-    <MudGrid>
-        @foreach (var ligue in _ligues)
-        {
+    @* Ligues en cours d'abord ; les terminées sont repliées dessous. *@
+    var enCours = _ligues.Where(l => l.Statut != LeagueStatus.Termine).ToList();
+    var terminees = _ligues.Where(l => l.Statut == LeagueStatus.Termine).ToList();
+
+    @if (enCours.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">Aucune ligue en cours.</MudText>
+    }
+    else
+    {
+        <MudGrid>
+            @foreach (var ligue in enCours)
+            {
+                @Carte(ligue)
+            }
+        </MudGrid>
+    }
+
+    @if (terminees.Count > 0)
+    {
+        <MudExpansionPanels Elevation="0" Class="mt-4">
+            <MudExpansionPanel Text="@($"Ligues terminées ({terminees.Count})")">
+                <MudGrid>
+                    @foreach (var ligue in terminees)
+                    {
+                        @Carte(ligue)
+                    }
+                </MudGrid>
+            </MudExpansionPanel>
+        </MudExpansionPanels>
+    }
+}
+
+@code {
+    RenderFragment Carte(League ligue) => @<text>
             <MudItem xs="12" sm="6" md="4">
                 <MudCard Elevation="2" Style="cursor:pointer" @onclick="@(() => Nav.NavigateTo($"/ligues/{ligue.Id}"))">
                     <MudCardHeader>
@@ -105,11 +137,8 @@ else
                     </AuthorizeView>
                 </MudCard>
             </MudItem>
-        }
-    </MudGrid>
-}
+    </text>;
 
-@code {
     List<League>? _ligues;
     bool _exporting;
     bool _importing;

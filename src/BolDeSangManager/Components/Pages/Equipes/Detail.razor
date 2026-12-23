@@ -923,11 +923,14 @@ else
             _optionsDivinite = await TeamService.GetOptionsDiviniteAsync(_equipe.TeamTypeId);
         }
 
-        // Correction d'PSP (R4) : réservée au commissaire de la ligue et aux grands commissaires.
-        _estCommissaire = authState.User.IsInRole("Commissaire")
-                       || authState.User.IsInRole("GrandCommissaire")
-                       || authState.User.IsInRole("Admin")
-                       || (_equipe?.League?.CommissaireId is { } cid && cid == _userId);
+        // Commissaire de CETTE ligue : son créateur, un coach promu
+        // (LeagueCommissioner), un grand commissaire ou un admin. Ouvre le choix
+        // de la divinité, la correction des PSP et lève le brouillard.
+        // ⚠️ Pas de IsInRole("Commissaire") : ce rôle n'existe plus, et l'ancien
+        // test oubliait le coach promu.
+        _estCommissaire = _equipe?.League is { } ligueDroits
+            && (ligueDroits.CommissaireId == _userId
+                || await Auth.PeutGererLigueAsync(_userId, ligueDroits.Id));
 
         // Le capitaine est désigné par le COACH de l'équipe (choix produit),
         // contrairement au Dieu du Chaos réservé au commissaire.
