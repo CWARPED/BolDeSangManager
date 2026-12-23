@@ -273,6 +273,88 @@ public class BaremePointsLigueTests : IDisposable
             Assert.Equal(1, await CreateLeagueService(db).CompterMatchsSansNombreDeToursAsync(ligueId));
     }
 
+    // ── 3 bis. Nombre de tours obligatoire quand le barème a des paliers ─────
+
+    [Fact]
+    public async Task LigueAvecPaliers_SaisieSansNombreDeTours_EstRefusee_RienNEstEcrit()
+    {
+        var (ligueId, matchId, domId, _, jDom, jExt) = await SetupAsync();
+        await using (var db = _factory.CreateContext())
+            await CreateLeagueService(db)
+                .ModifierBaremePointsAsync(ligueId, BaremeReference(), PalierReference(), CommissaireId);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => SaisirFeuilleAsync(matchId, jDom, jExt, tours: null));
+        Assert.Equal(MatchService.MessageToursObligatoires, ex.Message);
+
+        await using (var db = _factory.CreateContext())
+        {
+            Assert.Empty(await db.MatchSheets.ToListAsync());
+            Assert.Equal(0, (await db.Teams.FindAsync(domId))!.PointsLigue);
+        }
+    }
+
+    [Fact]
+    public async Task LigueAvecPaliers_SaisieAvecNombreDeTours_AppliqueLePalier()
+    {
+        var (ligueId, matchId, domId, _, jDom, jExt) = await SetupAsync();
+        await using (var db = _factory.CreateContext())
+            await CreateLeagueService(db)
+                .ModifierBaremePointsAsync(ligueId, BaremeReference(), PalierReference(), CommissaireId);
+
+        await SaisirFeuilleAsync(matchId, jDom, jExt, tours: 13);
+
+        await using (var db = _factory.CreateContext())
+            Assert.Equal(2031, (await db.Teams.FindAsync(domId))!.PointsLigue); // palier 2000 + 31 de bonus
+    }
+
+    /// <summary>Sans palier, le nombre de tours ne sert à rien : on ne l'exige pas.</summary>
+    [Fact]
+    public async Task LigueSansPalier_SaisieSansNombreDeTours_Passe()
+    {
+        var (_, matchId, _, _, jDom, jExt) = await SetupAsync();
+        await SaisirFeuilleAsync(matchId, jDom, jExt, tours: null);
+
+        await using var db = _factory.CreateContext();
+        Assert.Single(await db.MatchSheets.ToListAsync());
+    }
+
+    /// <summary>
+    /// Correction d'une feuille ancienne (sans tours) dans une ligue devenue à
+    /// paliers : refusée tant que les tours manquent, et le refus n'a RIEN défait.
+    /// </summary>
+    [Fact]
+    public async Task LigueAvecPaliers_CorrectionSansNombreDeTours_EstRefusee_SansRienDefaire()
+    {
+        var (ligueId, matchId, domId, _, jDom, jExt) = await SetupAsync();
+        await SaisirFeuilleAsync(matchId, jDom, jExt, tours: null);          // feuille « d'avant »
+        await using (var db = _factory.CreateContext())
+            await CreateLeagueService(db)
+                .ModifierBaremePointsAsync(ligueId, BaremeReference(), PalierReference(), CommissaireId);
+
+        List<MatchPlayerRecord> records =
+        [
+            new() { TeamPlayerId = jDom, EstCoteDomicile = true, Touchdowns = 3 },
+            new() { TeamPlayerId = jExt, EstCoteDomicile = false, Touchdowns = 1 }
+        ];
+        MatchSheet Correction(int? tours) => new()
+            { TouchdownsDomicile = 3, TouchdownsExterieur = 1, NombreDeTours = tours };
+
+        await using (var db = _factory.CreateContext())
+        {
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => CreateMatchService(db).ModifierFeuilleAsync(matchId, Correction(null), records, CommissaireId));
+            Assert.Equal(MatchService.MessageToursObligatoires, ex.Message);
+        }
+        await using (var db = _factory.CreateContext())
+            Assert.Equal(3031, (await db.Teams.FindAsync(domId))!.PointsLigue);   // intact
+
+        await using (var db = _factory.CreateContext())
+            await CreateMatchService(db).ModifierFeuilleAsync(matchId, Correction(14), records, CommissaireId);
+        await using (var db = _factory.CreateContext())
+            Assert.Equal(14, (await db.MatchSheets.SingleAsync()).NombreDeTours);
+    }
+
     // ── 4. Garde-fous ─────────────────────────────────────────────────────────
 
     [Fact]

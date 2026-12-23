@@ -185,8 +185,9 @@ else
         {
             <MudPaper Class="pa-3 mb-3" Elevation="1">
                 <MudNumericField T="int?" @bind-Value="_nombreDeTours"
-                                 Label="Nombre de tours joués" Min="1" Max="50"
+                                 Label="Nombre de tours joués (obligatoire)" Min="1" Max="50"
                                  Variant="Variant.Outlined" Margin="Margin.Dense"
+                                 Error="@(_toursManquants && _nombreDeTours is null)"
                                  HelperText="Le barème de cette ligue change les points à partir d'un certain tour." />
             </MudPaper>
         }
@@ -538,6 +539,7 @@ else
     /// </summary>
     bool _ligueAvecPaliers;
     int? _nombreDeTours;
+    bool _toursManquants;
 
     /// <summary>PSP proposée par le barème pour ce joueur.</summary>
     int PspCalcules(LigneSaisieJoueur r) =>
@@ -673,7 +675,7 @@ else
         _bareme = BaremePsp.DeLigue(_match.Division?.League,
             _match.Division?.League?.Game?.Type ?? GameType.BloodBowl);
 
-        _ligueAvecPaliers = _match.Division?.League?.PaliersPoints.Count > 0;
+        _ligueAvecPaliers = BolDeSangManager.Services.MatchService.NombreDeToursRequis(_match.Division?.League);
 
         // Suggestions de Haine (#28) : mots-clés de la version, saisie libre.
         if (_match.Division?.League is { } ligueHaine)
@@ -769,6 +771,16 @@ else
     async Task Soumettre()
     {
         if (_match is null) return;
+
+        // Tours obligatoires si le barème a des paliers : le dire tout de suite
+        // (le champ est en haut de page, le bouton en bas : message + champ en rouge).
+        if (_ligueAvecPaliers && _nombreDeTours is not >= 1)
+        {
+            _toursManquants = true;
+            Snackbar.Add(BolDeSangManager.Services.MatchService.MessageToursObligatoires, Severity.Error);
+            return;
+        }
+
         _saving = true;
         try
         {

@@ -229,9 +229,10 @@ else
         {
             <MudPaper Elevation="1" Class="pa-4 mb-4">
                 <MudNumericField T="int?" @bind-Value="_editNombreDeTours"
-                                 Label="Nombre de tours joués" Min="1" Max="50"
+                                 Label="Nombre de tours joués (obligatoire)" Min="1" Max="50"
                                  Variant="Variant.Outlined"
-                                 HelperText="Le barème de cette ligue change les points à partir d'un certain tour. Non renseigné, ce match compte avec les points de base." />
+                                 Error="@(_editNombreDeTours is null)"
+                                 HelperText="Le barème de cette ligue change les points à partir d'un certain tour." />
             </MudPaper>
         }
 
@@ -488,7 +489,7 @@ else
         // saisie et l'affichage du champ « nombre de tours ».
         _baremeXp = BaremePsp.DeLigue(_match?.Division?.League,
             _match?.Division?.League?.Game?.Type ?? GameType.BloodBowl);
-        _ligueAvecPaliers = _match?.Division?.League?.PaliersPoints.Count > 0;
+        _ligueAvecPaliers = BolDeSangManager.Services.MatchService.NombreDeToursRequis(_match?.Division?.League);
 
         // Suggestions de Haine (#28) pour la correction : mots-clés de la version.
         if (_match?.Division?.League is { } ligueHaine)

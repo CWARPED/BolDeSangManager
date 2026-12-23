@@ -230,6 +230,22 @@ public class MatchService(
             .MaxAsync(m => (DateTime?)m.DateProgrammee);
     }
 
+    public const string MessageToursObligatoires =
+        "Indiquez le nombre de tours joués : le barème de cette ligue en dépend.";
+
+    /// <summary>
+    /// Le nombre de tours est OBLIGATOIRE quand le barème de la ligue a des
+    /// paliers (« à partir du tour N… ») : sans lui le match compterait avec les
+    /// points de base, en silence. Même prédicat pour l'écran et le service.
+    /// </summary>
+    public static bool NombreDeToursRequis(League? ligue) => ligue?.PaliersPoints.Count > 0;
+
+    private static void ExigerNombreDeTours(League? ligue, int? nombreDeTours)
+    {
+        if (NombreDeToursRequis(ligue) && nombreDeTours is not >= 1)
+            throw new InvalidOperationException(MessageToursObligatoires);
+    }
+
     /// <summary>
     /// Fixe (ou efface) la date et le lieu d'un match (#1).
     ///
@@ -296,6 +312,8 @@ public class MatchService(
         // n'ait rien à inverser (cf. ModifierFeuilleAsync).
         // Seul endroit qui lit le mode de la LIGUE : ensuite, la règle est celle
         // mémorisée sur la feuille (la ligue peut changer de mode en cours de saison).
+        ExigerNombreDeTours(match.Division?.League, feuille.NombreDeTours);
+
         var figee = DisplayHelpers.EquipesFigees(match.Division?.League);
         feuille.SansEffetEquipe = figee;
         if (figee) NeutraliserPourResurrection(feuille, records);
@@ -1170,6 +1188,9 @@ public class MatchService(
 
         var feuille = match.Feuille
             ?? throw new InvalidOperationException("Feuille introuvable");
+
+        // AVANT toute inversion : un refus ne doit rien avoir défait.
+        ExigerNombreDeTours(match.Division?.League, feuilleModifiee.NombreDeTours);
 
         var dom = match.EquipeDomicile!;
         var ext = match.EquipeExterieur!;
