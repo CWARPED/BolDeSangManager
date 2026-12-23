@@ -1379,3 +1379,23 @@ td.cellule-edition { padding: 4px 8px 12px !important; border-bottom: none !impo
 /* Pseudo dans la barre du haut : coupé proprement s'il est long (téléphone). */
 .appbar-pseudo { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 600px) { .appbar-pseudo { max-width: 260px; } }
+
+/* Tables compactes, affichage LARGE (≥600px) : la règle générale
+   `overflow-wrap: anywhere` posée sur toutes les cellules ramène la largeur
+   minimale d'une colonne à UN caractère. Dès que la table manque de place
+   (14 colonnes de l'effectif vers 1000px, ou « version ordinateur » sur un
+   téléphone), les colonnes s'écrasaient lettre par lettre (« N/o/m »,
+   « 45/00/0 »). Ici un mot ne se coupe plus, les en-têtes et les chiffres
+   tiennent sur une ligne, et la table défile dans son cadre si elle déborde. */
+@media (min-width: 600px) {
+    .table-compacte .mud-table-cell { overflow-wrap: break-word; }
+    /* 14 colonnes : marges latérales réduites pour tenir vers 1000px sans défilement. */
+    .table-compacte .mud-table-row > .mud-table-cell { padding-left: 8px !important; padding-right: 8px !important; }
+    .table-compacte th.mud-table-cell,
+    .table-compacte .mud-table-cell.c-num,
+    .table-compacte .mud-table-cell.c-nom,
+    .table-compacte .mud-table-cell.c-s5,
+    .table-compacte .mud-table-cell.c-s6,
+    .table-compacte .mud-table-cell.c-s3,
+    .table-compacte .mud-table-cell.c-pts { white-space: nowrap; }
+}
