@@ -10,6 +10,7 @@
 @inject NavigationManager Nav
 @inject HaineService HaineService
 @inject JoueurEditionService JoueurEdition
+@inject CommissaireEquipeService CommissaireEquipe
 @inject SaisieLibreService SaisieLibre
 @inject StaffService StaffService
 @inject BolDeSangManager.Services.IAuthorizationService Auth
@@ -895,7 +896,7 @@ else
         if (_equipe is null) return;
         try
         {
-            await TeamService.DefinirDiviniteAsync(_equipe.Id, divinite);
+            await CommissaireEquipe.DefinirDiviniteAsync(_equipe.Id, _userId, divinite);
             _equipe = await TeamService.GetEquipeAsync(Id);   // relit l'état réel
             Snackbar.Add(
                 string.IsNullOrEmpty(divinite) ? "Divinité effacée" : $"Divinité : {divinite}",
@@ -928,9 +929,8 @@ else
         // de la divinité, la correction des PSP et lève le brouillard.
         // ⚠️ Pas de IsInRole("Commissaire") : ce rôle n'existe plus, et l'ancien
         // test oubliait le coach promu.
-        _estCommissaire = _equipe?.League is { } ligueDroits
-            && (ligueDroits.CommissaireId == _userId
-                || await Auth.PeutGererLigueAsync(_userId, ligueDroits.Id));
+        // Même prédicat que le service qui exécute ces gestes.
+        _estCommissaire = _equipe is not null && await CommissaireEquipe.EstCommissaireDeAsync(_userId, _equipe.Id);
 
         // Le capitaine est désigné par le COACH de l'équipe (choix produit),
         // contrairement au Dieu du Chaos réservé au commissaire.

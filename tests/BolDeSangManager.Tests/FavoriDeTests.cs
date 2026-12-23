@@ -21,6 +21,10 @@ public class FavoriDeTests
     private static TeamService Svc(Data.ApplicationDbContext db) =>
         new(db, NullLogger<TeamService>.Instance);
 
+    /// <summary>Service des gestes de commissaire, appelé ici par un admin.</summary>
+    private static CommissaireEquipeService Com(Data.ApplicationDbContext db, AutorisationFactice? auth = null) =>
+        new(db, auth ?? new AutorisationFactice(admin: true), Svc(db), NullLogger<CommissaireEquipeService>.Instance);
+
     private static DataEditService Edit(Data.ApplicationDbContext db) =>
         new(db, NullLogger<DataEditService>.Instance);
 
@@ -169,7 +173,7 @@ public class FavoriDeTests
         var equipeId = await CreerEquipeAsync(factory, ttId);
 
         using (var db = factory.CreateContext())
-            await Svc(db).DefinirDiviniteAsync(equipeId, "Nurgle");
+            await Com(db).DefinirDiviniteAsync(equipeId, "admin", "Nurgle");
 
         using (var db = factory.CreateContext())
             Assert.Equal("Nurgle", (await db.Teams.FindAsync(equipeId))!.DiviniteChoisie);
@@ -188,7 +192,7 @@ public class FavoriDeTests
 
         using var db = factory.CreateContext();
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => Svc(db).DefinirDiviniteAsync(equipeId, "Slaanesh"));
+            () => Com(db).DefinirDiviniteAsync(equipeId, "admin", "Slaanesh"));
 
         Assert.Contains("Khorne", ex.Message);   // le message rappelle les valeurs permises
     }
@@ -202,7 +206,7 @@ public class FavoriDeTests
 
         using var db = factory.CreateContext();
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => Svc(db).DefinirDiviniteAsync(equipeId, "Khorne"));
+            () => Com(db).DefinirDiviniteAsync(equipeId, "admin", "Khorne"));
     }
 
     /// <summary>La casse de la saisie ne doit pas créer deux orthographes en base.</summary>
@@ -214,7 +218,7 @@ public class FavoriDeTests
         var equipeId = await CreerEquipeAsync(factory, ttId);
 
         using (var db = factory.CreateContext())
-            await Svc(db).DefinirDiviniteAsync(equipeId, "  khorne  ");
+            await Com(db).DefinirDiviniteAsync(equipeId, "admin", "  khorne  ");
 
         using (var db = factory.CreateContext())
             Assert.Equal("Khorne", (await db.Teams.FindAsync(equipeId))!.DiviniteChoisie);
@@ -229,12 +233,67 @@ public class FavoriDeTests
         var equipeId = await CreerEquipeAsync(factory, ttId);
 
         using (var db = factory.CreateContext())
-            await Svc(db).DefinirDiviniteAsync(equipeId, "Khorne");
+            await Com(db).DefinirDiviniteAsync(equipeId, "admin", "Khorne");
         using (var db = factory.CreateContext())
-            await Svc(db).DefinirDiviniteAsync(equipeId, "");
+            await Com(db).DefinirDiviniteAsync(equipeId, "admin", "");
 
         using (var db = factory.CreateContext())
             Assert.Equal("", (await db.Teams.FindAsync(equipeId))!.DiviniteChoisie);
+    }
+
+    // ── Droits : le service vérifie lui-même l'appelant ─────────────────────
+
+    /// <summary>Le coach de l'équipe n'est pas commissaire : refusé, rien n'est écrit.</summary>
+    [Fact]
+    public async Task DefinirDivinite_ParLeCoachDeLEquipe_EstRefuse()
+    {
+        using var factory = new TestDbFactory();
+        var (_, ttId) = await SeedRaceAsync(factory, "Renégats du Chaos", options: "Khorne,Nurgle");
+        var equipeId = await CreerEquipeAsync(factory, ttId);
+
+        using (var db = factory.CreateContext())
+        {
+            var coachId = (await db.Teams.FindAsync(equipeId))!.CoachId;
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => Com(db, new AutorisationFactice()).DefinirDiviniteAsync(equipeId, coachId, "Khorne"));
+            Assert.Equal(CommissaireEquipeService.MessageRefus, ex.Message);
+        }
+
+        using (var db = factory.CreateContext())
+            Assert.Equal("", (await db.Teams.FindAsync(equipeId))!.DiviniteChoisie);
+    }
+
+    /// <summary>Le créateur de la ligue passe sans aucun rôle global.</summary>
+    [Fact]
+    public async Task DefinirDivinite_ParLeCreateurDeLaLigue_EstAccepte()
+    {
+        using var factory = new TestDbFactory();
+        var (_, ttId) = await SeedRaceAsync(factory, "Renégats du Chaos", options: "Khorne,Nurgle");
+        var equipeId = await CreerEquipeAsync(factory, ttId);
+
+        using (var db = factory.CreateContext())
+        {
+            var createurId = await db.Teams.Where(t => t.Id == equipeId).Select(t => t.League.CommissaireId).FirstAsync();
+            await Com(db, new AutorisationFactice()).DefinirDiviniteAsync(equipeId, createurId, "Khorne");
+        }
+
+        using (var db = factory.CreateContext())
+            Assert.Equal("Khorne", (await db.Teams.FindAsync(equipeId))!.DiviniteChoisie);
+    }
+
+    /// <summary>Le coach PROMU commissaire de la ligue passe aussi (c'était l'oubli de l'écran).</summary>
+    [Fact]
+    public async Task DefinirDivinite_ParUnCoachPromu_EstAccepte()
+    {
+        using var factory = new TestDbFactory();
+        var (_, ttId) = await SeedRaceAsync(factory, "Renégats du Chaos", options: "Khorne,Nurgle");
+        var equipeId = await CreerEquipeAsync(factory, ttId);
+
+        using (var db = factory.CreateContext())
+            await Com(db, new AutorisationFactice(commissaireDeLigue: true)).DefinirDiviniteAsync(equipeId, "promu", "Nurgle");
+
+        using (var db = factory.CreateContext())
+            Assert.Equal("Nurgle", (await db.Teams.FindAsync(equipeId))!.DiviniteChoisie);
     }
 
     // ── Feuille imprimée ─────────────────────────────────────────────────────

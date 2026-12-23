@@ -1,6 +1,7 @@
 @using BolDeSangManager.Data.Models
 @using BolDeSangManager.Services
 @inject TeamService TeamService
+@inject CommissaireEquipeService CommissaireEquipe
 @inject ISnackbar Snackbar
 
 <MudDialog>
@@ -84,7 +85,7 @@
         {
             // capturer l'ancienne valeur AVANT l'appel : l'entité est mise à jour en place
             var ancienne = Joueur.PointsStarPlayer;
-            await TeamService.CorrigerXpAsync(Joueur.Id, _nouvelleValeur, _motif, CommissaireId);
+            await CommissaireEquipe.CorrigerPspAsync(Joueur.Id, CommissaireId, _nouvelleValeur, _motif);
             Snackbar.Add($"PSP de {Joueur.Nom} corrigés : {ancienne} → {_nouvelleValeur}", Severity.Success);
             MudDialog.Close(DialogResult.Ok(true));
         }

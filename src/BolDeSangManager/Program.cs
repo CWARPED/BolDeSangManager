@@ -150,6 +150,7 @@ builder.Services.AddScoped<DataEditService>();
 builder.Services.AddScoped<ReglesConsultationService>();
 builder.Services.AddScoped<HaineService>();
 builder.Services.AddScoped<JoueurEditionService>();
+builder.Services.AddScoped<CommissaireEquipeService>();
 builder.Services.AddScoped<SaisieLibreService>();
 builder.Services.AddScoped<StaffService>();
 builder.Services.AddScoped<UserAccountService>();

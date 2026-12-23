@@ -300,17 +300,25 @@ public class XpLibreTests : IDisposable
 
     // ── Correction commissaire ────────────────────────────────────────────────
 
-    [Fact]
-    public async Task CorrigerXp_MetAJourLeJoueurEtJournaliseLaCorrection()
+    private CommissaireEquipeService Com(AutorisationFactice? auth = null)
     {
-        var (svc, joueurId, _) = await PreparerJoueurAsync(xpDepart: 10);
+        var db = _factory.CreateContext();
+        return new CommissaireEquipeService(db, auth ?? new AutorisationFactice(admin: true),
+            new TeamService(db, NullLogger<TeamService>.Instance), NullLogger<CommissaireEquipeService>.Instance);
+    }
 
-        // le commissaire est le coach créé par PreparerJoueurAsync (compte existant)
+    [Fact]
+    public async Task CorrigerPsp_MetAJourLeJoueurEtJournaliseLaCorrection()
+    {
+        var (_, joueurId, _) = await PreparerJoueurAsync(xpDepart: 10);
+
+        // PreparerJoueurAsync crée un seul compte : il est coach de l'équipe ET
+        // créateur de la ligue, donc commissaire sans aucun rôle global.
         await using var dbSetup = _factory.CreateContext();
         var commissaireId = (await dbSetup.Users.FirstAsync()).Id;
 
-        await svc.CorrigerXpAsync(joueurId, nouvelleValeur: 25,
-            motif: "Erreur de saisie sur la feuille du match 3", commissaireId: commissaireId);
+        await Com(new AutorisationFactice()).CorrigerPspAsync(joueurId, commissaireId, nouvelleValeur: 25,
+            motif: "Erreur de saisie sur la feuille du match 3");
 
         await using var db = _factory.CreateContext();
         var joueur = await db.TeamPlayers.FirstAsync(j => j.Id == joueurId);
@@ -324,21 +332,36 @@ public class XpLibreTests : IDisposable
         Assert.Contains("match 3", trace.Motif);
     }
 
+    /// <summary>Un membre sans droit sur la ligue est refusé : ni PSP modifiés, ni trace.</summary>
     [Fact]
-    public async Task CorrigerXp_RefuseUneValeurNegative()
+    public async Task CorrigerPsp_ParUnMembreSansDroit_EstRefuse()
     {
-        var (svc, joueurId, _) = await PreparerJoueurAsync(xpDepart: 10);
+        var (_, joueurId, _) = await PreparerJoueurAsync(xpDepart: 10);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            svc.CorrigerXpAsync(joueurId, nouvelleValeur: -5, motif: "test", commissaireId: "c1"));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Com(new AutorisationFactice()).CorrigerPspAsync(joueurId, "un-autre-coach", nouvelleValeur: 99, motif: "triche"));
+        Assert.Equal(CommissaireEquipeService.MessageRefus, ex.Message);
+
+        await using var db = _factory.CreateContext();
+        Assert.Equal(10, (await db.TeamPlayers.FirstAsync(j => j.Id == joueurId)).PointsStarPlayer);
+        Assert.Empty(await db.PspCorrections.ToListAsync());
     }
 
     [Fact]
-    public async Task CorrigerXp_ExigeUnMotif()
+    public async Task CorrigerPsp_RefuseUneValeurNegative()
     {
-        var (svc, joueurId, _) = await PreparerJoueurAsync(xpDepart: 10);
+        var (_, joueurId, _) = await PreparerJoueurAsync(xpDepart: 10);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            svc.CorrigerXpAsync(joueurId, nouvelleValeur: 20, motif: "  ", commissaireId: "c1"));
+            Com().CorrigerPspAsync(joueurId, "admin", nouvelleValeur: -5, motif: "test"));
+    }
+
+    [Fact]
+    public async Task CorrigerPsp_ExigeUnMotif()
+    {
+        var (_, joueurId, _) = await PreparerJoueurAsync(xpDepart: 10);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Com().CorrigerPspAsync(joueurId, "admin", nouvelleValeur: 20, motif: "  "));
     }
 }

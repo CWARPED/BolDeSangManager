@@ -63,40 +63,6 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
             .ToList();
     }
 
-    /// <summary>
-    /// Enregistre la divinité d'une équipe. Action de COMMISSAIRE.
-    /// </summary>
-    /// <param name="divinite">
-    /// Doit appartenir aux options de la race. Chaîne vide = effacer le choix.
-    /// Validé ICI : une valeur postée depuis un écran n'est jamais digne de foi.
-    /// </param>
-    public async Task DefinirDiviniteAsync(int teamId, string divinite)
-    {
-        var equipe = await db.Teams.FirstOrDefaultAsync(t => t.Id == teamId)
-            ?? throw new InvalidOperationException("Équipe introuvable.");
-
-        if (string.IsNullOrWhiteSpace(divinite))
-        {
-            equipe.DiviniteChoisie = string.Empty;
-            await db.SaveChangesAsync();
-            return;
-        }
-
-        var options = await GetOptionsDiviniteAsync(equipe.TeamTypeId);
-        if (options.Count == 0)
-            throw new InvalidOperationException(
-                "Cette équipe n'a pas la règle spéciale « Favori de… » : aucune divinité ne peut lui être attribuée.");
-
-        var choisie = options.FirstOrDefault(o => o.Equals(divinite.Trim(), StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidOperationException(
-                $"« {divinite} » ne fait pas partie des divinités autorisées pour cette race ({string.Join(", ", options)}).");
-
-        // On enregistre la forme canonique de la liste, pas la saisie brute.
-        equipe.DiviniteChoisie = choisie;
-        await db.SaveChangesAsync();
-        logger.LogInformation("Divinité définie pour l'équipe id={TeamId} : {Divinite}", teamId, choisie);
-    }
-
     public async Task<Team?> GetEquipeAsync(int teamId) =>
         await db.Teams
             .Include(t => t.Coach)
@@ -1025,41 +991,6 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
             "Joueur {Nom} (id={JoueurId}) : amélioration palier {Palier} (type={Type}, skill={SkillId}, stat={Stat}, hausse={Hausse}), PSP {Avant} − {Xp} → {Apres}, feuille id={FeuilleId}",
             joueur.Nom, joueurId, prochainPalier, type, skillId, statAmelioree, hausse,
             stockAvant, pspDepensee, joueur.PointsStarPlayer, matchSheetId);
-    }
-
-    /// <summary>
-    /// Corrige manuellement l'XP d'un joueur (R4) — réservé aux commissaires.
-    /// La correction est journalisée dans <see cref="PspCorrection"/> pour rester
-    /// auditable auprès des coaches.
-    /// </summary>
-    public async Task CorrigerXpAsync(int joueurId, int nouvelleValeur, string motif, string commissaireId)
-    {
-        var joueur = await db.TeamPlayers.FirstOrDefaultAsync(j => j.Id == joueurId)
-            ?? throw new InvalidOperationException("Joueur introuvable");
-
-        if (nouvelleValeur < 0)
-            throw new InvalidOperationException("L'XP ne peut pas être négative.");
-
-        if (string.IsNullOrWhiteSpace(motif))
-            throw new InvalidOperationException("Un motif est requis pour corriger l'XP d'un joueur.");
-
-        var ancienne = joueur.PointsStarPlayer;
-        if (ancienne == nouvelleValeur) return;
-
-        joueur.PointsStarPlayer = nouvelleValeur;
-        db.PspCorrections.Add(new PspCorrection
-        {
-            TeamPlayerId   = joueurId,
-            AncienneValeur = ancienne,
-            NouvelleValeur = nouvelleValeur,
-            Motif          = motif.Trim(),
-            CorrigeParId   = commissaireId
-        });
-        await db.SaveChangesAsync();
-
-        logger.LogInformation(
-            "XP corrigée par commissaire {Commissaire} : joueur id={JoueurId} {Ancienne} → {Nouvelle} ({Motif})",
-            commissaireId, joueurId, ancienne, nouvelleValeur, motif);
     }
 
     /// <summary>Historique des corrections d'XP d'un joueur, plus récente d'abord.</summary>
