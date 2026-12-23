@@ -549,9 +549,12 @@ public class MatchServiceTests : IDisposable
         var (_, _, joueurDom, _, match, saisiPar) = await SetupMatchContextAsync();
         var gagnes = await SaisirJpvPuisDepenserToutAsync(joueurDom.Id, match.Id, saisiPar.Id);
 
-        // Correction sans rien changer aux lignes joueurs (ex. nombre de tours).
+        // Correction qui ne touche pas la ligne du joueur mais change les gains :
+        // elle a un effet sur l'équipe, donc l'après-match est bien annulé.
+        var corrigee = FeuilleNulle();
+        corrigee.GainsDomicile = 10000;
         await using (var db = _factory.CreateContext())
-            await CreateService(db).ModifierFeuilleAsync(match.Id, FeuilleNulle(),
+            await CreateService(db).ModifierFeuilleAsync(match.Id, corrigee,
                 [new() { TeamPlayerId = joueurDom.Id, EstCoteDomicile = true, EstMVP = true }]);
 
         await using var db2 = _factory.CreateContext();

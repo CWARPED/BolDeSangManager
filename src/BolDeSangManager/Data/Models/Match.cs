@@ -108,6 +108,16 @@ public class MatchSheet
     public int? ScoreAvantCorrectionExterieur { get; set; }
 
     /// <summary>
+    /// Choix d'après-match que la dernière correction a ANNULÉS pour cette
+    /// équipe, une ligne par amélioration (« #4 Blitzer Orque : Esquive —
+    /// secondaire choisie, 10 PSP »). Affiché au coach pour qu'il les ressaisisse
+    /// à l'identique : des dés ont été lancés, il ne doit pas avoir à s'en
+    /// souvenir. Vidé quand il revalide son après-match.
+    /// </summary>
+    public string? ChoixAnnulesDomicile { get; set; }
+    public string? ChoixAnnulesExterieur { get; set; }
+
+    /// <summary>
     /// Pseudo du commissaire ayant confirmé la feuille À LA PLACE du coach
     /// adverse (débloquage d'un match qui traîne). Null = confirmation normale
     /// par l'adversaire, ou feuille pas encore confirmée.

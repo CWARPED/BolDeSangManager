@@ -666,6 +666,12 @@ namespace BolDeSangManager.Migrations
                     b.Property<bool>("ApresMatchExterieurValide")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ChoixAnnulesDomicile")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChoixAnnulesExterieur")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ConfirmeeParCommissaire")
                         .HasColumnType("TEXT");
 

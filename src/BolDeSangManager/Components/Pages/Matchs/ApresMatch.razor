@@ -87,8 +87,18 @@ else
                     </span>
                 }
                 <br />
-                Vos choix d'après-match précédents ont été <b>annulés</b> et l'PSP dépensée
-                vous a été rendue : refaites vos améliorations et vos recrutements.
+                Vos choix d'après-match précédents ont été <b>annulés</b> et les PSP dépensés
+                vous ont été rendus : refaites vos améliorations.
+                @if (ChoixAnnules().Count > 0)
+                {
+                    <div class="mt-2"><b>Vos choix annulés, à ressaisir :</b></div>
+                    <ul class="choix-annules">
+                        @foreach (var ligne in ChoixAnnules())
+                        {
+                            <li>@ligne</li>
+                        }
+                    </ul>
+                }
                 @if (!string.IsNullOrWhiteSpace(_match.Feuille.NotesCommissaire))
                 {
                     <br />
@@ -507,6 +517,11 @@ else
     /// à « Terminé » — et on redirige alors vers le détail du match.
     /// </summary>
     /// <summary>Le score a-t-il changé lors de la dernière correction ?</summary>
+    /// <summary>Choix d'après-match annulés par la dernière correction, pour MON équipe.</summary>
+    List<string> ChoixAnnules() =>
+        ((_estDomicile ? _match?.Feuille?.ChoixAnnulesDomicile : _match?.Feuille?.ChoixAnnulesExterieur) ?? "")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+
     bool ScoreAChange() =>
         _match?.Feuille is { } f
         && (f.ScoreAvantCorrectionDomicile != f.TouchdownsDomicile

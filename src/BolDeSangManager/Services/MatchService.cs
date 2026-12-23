@@ -1140,8 +1140,8 @@ public class MatchService(
         await teamService.AcheterRelancesAsync(teamId, nouvellesRelances);
 
         // Marquer la validation
-        if (estDomicile) feuille.ApresMatchDomicileValide = true;
-        else feuille.ApresMatchExterieurValide = true;
+        if (estDomicile) { feuille.ApresMatchDomicileValide = true; feuille.ChoixAnnulesDomicile = null; }
+        else { feuille.ApresMatchExterieurValide = true; feuille.ChoixAnnulesExterieur = null; }
 
         // Auto-clôture quand les deux coaches ont validé
         if (feuille.ApresMatchDomicileValide && feuille.ApresMatchExterieurValide)
@@ -1170,7 +1170,11 @@ public class MatchService(
             throw new InvalidOperationException("Amélioration refusée : joueur absent de l'effectif actif de l'équipe.");
     }
 
-    public async Task ModifierFeuilleAsync(int matchId, MatchSheet feuilleModifiee, List<MatchPlayerRecord> nouveauxRecords,
+    /// <returns>
+    /// <c>true</c> si les après-matchs ont été CONSERVÉS (correction sans effet
+    /// sur les équipes : nombre de tours, note), <c>false</c> s'ils sont à refaire.
+    /// </returns>
+    public async Task<bool> ModifierFeuilleAsync(int matchId, MatchSheet feuilleModifiee, List<MatchPlayerRecord> nouveauxRecords,
         string? corrigeParId = null)
     {
         // AVANT toute inversion : un refus après coup laisserait la feuille
@@ -1203,6 +1207,32 @@ public class MatchService(
         if (figee) NeutraliserPourResurrection(feuilleModifiee, nouveauxRecords);
         // AVANT toute inversion, comme ValiderBlessures.
         await ValiderCompetencesGagneesAsync(nouveauxRecords, match.Division?.League?.RulesVersionId);
+
+        // Correction SANS EFFET sur les équipes (nombre de tours, note) : on ne
+        // défait RIEN. Annuler les après-matchs pour si peu faisait ressaisir
+        // aux deux coachs des choix issus de jets de dés (cas vécu, 23/12/2026).
+        // Seuls les points de classement dépendent du nombre de tours.
+        if (MemesEffetsSurLesEquipes(feuille, feuilleModifiee, feuille.RecordsJoueurs, nouveauxRecords))
+        {
+            var bareme = BaremePoints.DeLigue(match.Division?.League);
+            var lignes = feuille.RecordsJoueurs.ToList();
+            int Points(bool cote, int? tours) => bareme.PointsEquipe(
+                cote ? feuille.TouchdownsDomicile : feuille.TouchdownsExterieur,
+                cote ? feuille.TouchdownsExterieur : feuille.TouchdownsDomicile,
+                tours, BaremePoints.ActionsDe(lignes, coteDomicile: cote));
+
+            dom.PointsLigue += Points(true, feuilleModifiee.NombreDeTours) - Points(true, feuille.NombreDeTours);
+            ext.PointsLigue += Points(false, feuilleModifiee.NombreDeTours) - Points(false, feuille.NombreDeTours);
+            feuille.NombreDeTours = feuilleModifiee.NombreDeTours;
+            feuille.NotesCommissaire = feuilleModifiee.NotesCommissaire;
+            await db.SaveChangesAsync();
+
+            logger.LogInformation(
+                "Feuille match id={MatchId} modifiée par commissaire id={UserId} sans effet sur les équipes (tours={Tours}) : après-matchs conservés",
+                matchId, corrigeParId ?? "(inconnu)", feuille.NombreDeTours);
+            await NotifierMatchAsync(matchId);
+            return true;
+        }
 
         // Inverser stats d'équipes
         dom.NombreMatchsJoues--;
@@ -1259,10 +1289,20 @@ public class MatchService(
             .Where(pi => pi.MatchSheetId == feuille.Id)
             .ToListAsync();
 
+        // Mémoire des choix annulés, par équipe : le coach les retrouvera sur
+        // son écran d'après-match au lieu de devoir s'en souvenir.
+        var annulesDom = new List<string>();
+        var annulesExt = new List<string>();
+
         foreach (var imp in oldImprovements)
         {
             var j = await db.TeamPlayers.FindAsync(imp.TeamPlayerId);
             if (j is null) continue;
+
+            // Une compétence gagnée EN match n'est pas un choix du coach : elle
+            // est réappliquée depuis la feuille corrigée.
+            if (imp.Type != ImprovementType.CompetenceGagneeEnMatch)
+                (j.TeamId == dom.Id ? annulesDom : annulesExt).Add(await DecrireChoixAnnuleAsync(j, imp));
 
             // La valeur du joueur n'est plus stockée : elle se recalcule depuis
             // le poste et les améliorations restantes (ValeurJoueurCalculator).
@@ -1379,6 +1419,10 @@ public class MatchService(
         var ancienScoreDom = feuille.TouchdownsDomicile;
         var ancienScoreExt = feuille.TouchdownsExterieur;
         feuille.CorrigeeLe = DateTime.UtcNow;
+        // Une liste vide ne remplace pas la précédente : deux corrections de
+        // suite (sans après-match refait entre les deux) gardent la mémoire.
+        if (annulesDom.Count > 0) feuille.ChoixAnnulesDomicile = string.Join("\n", annulesDom);
+        if (annulesExt.Count > 0) feuille.ChoixAnnulesExterieur = string.Join("\n", annulesExt);
         feuille.ScoreAvantCorrectionDomicile  = ancienScoreDom;
         feuille.ScoreAvantCorrectionExterieur = ancienScoreExt;
 
@@ -1446,6 +1490,76 @@ public class MatchService(
             matchId, corrigeParId ?? "(inconnu)", ancienScoreDom, ancienScoreExt,
             feuille.TouchdownsDomicile, feuille.TouchdownsExterieur, nouveauxRecords.Count);
         await NotifierMatchAsync(matchId);
+        return false;
+    }
+
+    /// <summary>
+    /// Vrai si la feuille corrigée produit EXACTEMENT les mêmes effets sur les
+    /// deux équipes que la feuille en place : mêmes score, éliminations, gains,
+    /// fans, et mêmes lignes de joueurs. Le nombre de tours et la note du
+    /// commissaire n'entrent pas dans la comparaison : ils ne touchent ni les
+    /// joueurs ni la trésorerie. Les lignes sont comparées sur TOUTES leurs
+    /// propriétés simples (par réflexion) : un champ ajouté plus tard à
+    /// <see cref="MatchPlayerRecord"/> est couvert sans y penser.
+    /// </summary>
+    public static bool MemesEffetsSurLesEquipes(MatchSheet avant, MatchSheet apres,
+        IEnumerable<MatchPlayerRecord> lignesAvant, IEnumerable<MatchPlayerRecord> lignesApres)
+    {
+        if (avant.TouchdownsDomicile != apres.TouchdownsDomicile
+            || avant.TouchdownsExterieur != apres.TouchdownsExterieur
+            || avant.EliminationsDomicile != apres.EliminationsDomicile
+            || avant.EliminationsExterieur != apres.EliminationsExterieur
+            || avant.GainsDomicile != apres.GainsDomicile
+            || avant.GainsExterieur != apres.GainsExterieur
+            || avant.VariationFansDomicile != apres.VariationFansDomicile
+            || avant.VariationFansExterieur != apres.VariationFansExterieur)
+            return false;
+
+        var a = lignesAvant.Select(EmpreinteLigne).OrderBy(x => x, StringComparer.Ordinal).ToList();
+        var b = lignesApres.Select(EmpreinteLigne).OrderBy(x => x, StringComparer.Ordinal).ToList();
+        return a.SequenceEqual(b);
+    }
+
+    private static readonly System.Reflection.PropertyInfo[] ProprietesComparees =
+        typeof(MatchPlayerRecord).GetProperties()
+            .Where(p => p.Name is not (nameof(MatchPlayerRecord.Id) or nameof(MatchPlayerRecord.MatchSheetId)))
+            .Where(p => p.PropertyType.IsValueType || p.PropertyType == typeof(string))
+            .OrderBy(p => p.Name, StringComparer.Ordinal)
+            .ToArray();
+
+    private static string EmpreinteLigne(MatchPlayerRecord r) =>
+        string.Join("|", ProprietesComparees.Select(p => p.GetValue(r) switch
+        {
+            null => "",
+            string texte => texte.Trim(),   // Haine : « » et null se valent
+            var v => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture)
+        }));
+
+    private async Task<string> DecrireChoixAnnuleAsync(TeamPlayer joueur, PlayerImprovement imp)
+    {
+        var poste = await db.PlayerPositions.Where(p => p.Id == joueur.PlayerPositionId)
+            .Select(p => p.Nom).FirstOrDefaultAsync() ?? "";
+        var qui = joueur.Nom == $"#{joueur.Numero}"
+            ? $"#{joueur.Numero} {poste}".Trim()
+            : $"#{joueur.Numero} {joueur.Nom} ({poste})";
+
+        string quoi;
+        if (imp.SkillId is int skillId)
+            quoi = await db.Skills.Where(k => k.Id == skillId).Select(k => k.Nom).FirstOrDefaultAsync() ?? "compétence";
+        else if (imp.StatAmelioree is AffectedStat stat)
+            quoi = $"+1 {BlessureHelpers.AbregeStat(stat)}";
+        else
+            quoi = "amélioration";
+
+        var nature = imp.Type switch
+        {
+            ImprovementType.AleaPrimaire        => "principale au hasard",
+            ImprovementType.SelectionPrimaire   => "principale choisie",
+            ImprovementType.AleaSecondaire      => "secondaire au hasard",
+            ImprovementType.SelectionSecondaire => "secondaire choisie",
+            _                                   => "caractéristique"
+        };
+        return $"{qui} : {quoi} — {nature}, {imp.PspDepensee} PSP";
     }
 
     // ⚠️ GetMatchsEnAttenteValidationAsync retirée avec la validation commissaire :

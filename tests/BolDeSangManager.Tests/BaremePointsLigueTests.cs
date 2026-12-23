@@ -355,6 +355,149 @@ public class BaremePointsLigueTests : IDisposable
             Assert.Equal(14, (await db.MatchSheets.SingleAsync()).NombreDeTours);
     }
 
+    // ── 3 ter. Une correction sans effet sur les équipes ne défait rien ──────
+    // Cas vécu (23/12/2026) : le commissaire ajoute le nombre de tours sur une
+    // feuille ; les deux après-matchs étaient annulés, compétences tirées aux
+    // dés comprises.
+
+    /// <summary>Ligue à palier, feuille saisie à 13 tours, puis une amélioration d'après-match côté domicile.</summary>
+    private async Task<(int matchId, int domId, int jDom)> FeuilleAvecApresMatchAsync()
+    {
+        var (ligueId, matchId, domId, _, jDom, jExt) = await SetupAsync();
+        await using (var db = _factory.CreateContext())
+            await CreateLeagueService(db)
+                .ModifierBaremePointsAsync(ligueId, BaremeReference(), PalierReference(), CommissaireId);
+        await SaisirFeuilleAsync(matchId, jDom, jExt, tours: 13);
+
+        await using (var db = _factory.CreateContext())
+        {
+            var feuille = await db.MatchSheets.SingleAsync();
+            var joueur = (await db.TeamPlayers.FindAsync(jDom))!;
+            db.PlayerImprovements.Add(new PlayerImprovement
+            {
+                TeamPlayerId = jDom, MatchSheetId = feuille.Id, Palier = 1, PspDepensee = 6,
+                Type = ImprovementType.AmeliorationForceArmure, StatAmelioree = AffectedStat.Force
+            });
+            joueur.ModForce++;
+            joueur.PointsStarPlayer -= 6;
+            feuille.ApresMatchDomicileValide = true;
+            await db.SaveChangesAsync();
+        }
+        return (matchId, domId, jDom);
+    }
+
+    /// <summary>Ce que l'écran de correction renvoie quand on ne touche à rien : les lignes en place.</summary>
+    private async Task<(MatchSheet feuille, List<MatchPlayerRecord> lignes)> RelireFeuilleAsync()
+    {
+        await using var db = _factory.CreateContext();
+        var f = await db.MatchSheets.AsNoTracking().Include(x => x.RecordsJoueurs).SingleAsync();
+        var lignes = f.RecordsJoueurs.ToList();
+        foreach (var l in lignes) { l.Id = 0; l.MatchSheetId = 0; l.MatchSheet = null!; }
+        var copie = new MatchSheet
+        {
+            TouchdownsDomicile = f.TouchdownsDomicile, TouchdownsExterieur = f.TouchdownsExterieur,
+            EliminationsDomicile = f.EliminationsDomicile, EliminationsExterieur = f.EliminationsExterieur,
+            GainsDomicile = f.GainsDomicile, GainsExterieur = f.GainsExterieur,
+            VariationFansDomicile = f.VariationFansDomicile, VariationFansExterieur = f.VariationFansExterieur,
+            NombreDeTours = f.NombreDeTours, NotesCommissaire = f.NotesCommissaire
+        };
+        return (copie, lignes);
+    }
+
+    [Fact]
+    public async Task Correction_DuSeulNombreDeTours_ConserveLesApresMatchs_EtRecalculeLesPoints()
+    {
+        var (matchId, domId, jDom) = await FeuilleAvecApresMatchAsync();
+        int pspAvant, tresorerieAvant;
+        await using (var db = _factory.CreateContext())
+        {
+            Assert.Equal(2031, (await db.Teams.FindAsync(domId))!.PointsLigue);
+            pspAvant = (await db.TeamPlayers.FindAsync(jDom))!.PointsStarPlayer;
+            tresorerieAvant = (await db.Teams.FindAsync(domId))!.Tresorerie;
+        }
+
+        var (feuille, lignes) = await RelireFeuilleAsync();
+        feuille.NombreDeTours = 12;                       // sous le palier
+        feuille.NotesCommissaire = "12 tours, pas 13";
+        bool conserves;
+        await using (var db = _factory.CreateContext())
+            conserves = await CreateMatchService(db).ModifierFeuilleAsync(matchId, feuille, lignes, CommissaireId);
+
+        Assert.True(conserves);
+        await using (var db = _factory.CreateContext())
+        {
+            var f = await db.MatchSheets.SingleAsync();
+            Assert.Equal(12, f.NombreDeTours);
+            Assert.Equal("12 tours, pas 13", f.NotesCommissaire);
+            Assert.True(f.ApresMatchDomicileValide);       // pas remis à zéro
+            Assert.Null(f.CorrigeeLe);                     // pas de bandeau « choix annulés »
+            Assert.Null(f.ChoixAnnulesDomicile);
+            Assert.Single(await db.PlayerImprovements.ToListAsync());
+            var joueur = (await db.TeamPlayers.FindAsync(jDom))!;
+            Assert.Equal(pspAvant, joueur.PointsStarPlayer);
+            Assert.Equal(1, joueur.ModForce);
+            var dom = (await db.Teams.FindAsync(domId))!;
+            Assert.Equal(3031, dom.PointsLigue);           // points de base : le palier ne s'applique plus
+            Assert.Equal(tresorerieAvant, dom.Tresorerie);
+            Assert.Equal(1, dom.NombreMatchsJoues);
+        }
+    }
+
+    [Fact]
+    public async Task Correction_QuiChangeLesGains_AnnuleLApresMatch_EtGardeLaListeDesChoix()
+    {
+        var (matchId, _, jDom) = await FeuilleAvecApresMatchAsync();
+
+        var (feuille, lignes) = await RelireFeuilleAsync();
+        feuille.GainsDomicile += 10000;
+        bool conserves;
+        await using (var db = _factory.CreateContext())
+            conserves = await CreateMatchService(db).ModifierFeuilleAsync(matchId, feuille, lignes, CommissaireId);
+
+        Assert.False(conserves);
+        await using (var db = _factory.CreateContext())
+        {
+            var f = await db.MatchSheets.SingleAsync();
+            Assert.False(f.ApresMatchDomicileValide);
+            Assert.NotNull(f.CorrigeeLe);
+            Assert.Empty(await db.PlayerImprovements.ToListAsync());
+            Assert.Equal(0, (await db.TeamPlayers.FindAsync(jDom))!.ModForce);
+            Assert.NotNull(f.ChoixAnnulesDomicile);
+            Assert.Contains("+1 F", f.ChoixAnnulesDomicile);
+            Assert.Contains("6 PSP", f.ChoixAnnulesDomicile);
+            Assert.Null(f.ChoixAnnulesExterieur);          // l'adversaire n'avait rien choisi
+        }
+
+        // Seconde correction avant que le coach ait refait ses choix : la liste reste.
+        (feuille, lignes) = await RelireFeuilleAsync();
+        feuille.GainsDomicile += 10000;
+        await using (var db = _factory.CreateContext())
+            await CreateMatchService(db).ModifierFeuilleAsync(matchId, feuille, lignes, CommissaireId);
+        await using (var db = _factory.CreateContext())
+            Assert.Contains("+1 F", (await db.MatchSheets.SingleAsync()).ChoixAnnulesDomicile);
+    }
+
+    [Fact]
+    public void MemesEffets_IgnoreLOrdreDesLignes_LesToursEtLaNote_MaisPasUneLigneModifiee()
+    {
+        MatchSheet F(int tdDom = 1, int gains = 0, int? tours = null) =>
+            new() { TouchdownsDomicile = tdDom, GainsDomicile = gains, NombreDeTours = tours, NotesCommissaire = "x" + tours };
+        List<MatchPlayerRecord> L(int td = 1, string? haine = null, int psp = 3) =>
+        [
+            new() { Id = 5, MatchSheetId = 9, TeamPlayerId = 1, EstCoteDomicile = true, Touchdowns = td, PspGagnes = psp, HaineCible = haine },
+            new() { Id = 6, MatchSheetId = 9, TeamPlayerId = 2, EstCoteDomicile = false, EstMVP = true, PspGagnes = 4 }
+        ];
+        var inverse = L(); inverse.Reverse(); inverse.ForEach(l => { l.Id = 0; l.MatchSheetId = 0; });
+
+        Assert.True(MatchService.MemesEffetsSurLesEquipes(F(), F(tours: 12), L(), inverse));
+        Assert.True(MatchService.MemesEffetsSurLesEquipes(F(), F(), L(haine: null), L(haine: "")));
+        Assert.False(MatchService.MemesEffetsSurLesEquipes(F(), F(tdDom: 2), L(), L()));
+        Assert.False(MatchService.MemesEffetsSurLesEquipes(F(), F(gains: 10000), L(), L()));
+        Assert.False(MatchService.MemesEffetsSurLesEquipes(F(), F(), L(), L(td: 2)));
+        Assert.False(MatchService.MemesEffetsSurLesEquipes(F(), F(), L(), L(psp: 5)));
+        Assert.False(MatchService.MemesEffetsSurLesEquipes(F(), F(), L(), L().Take(1)));
+    }
+
     // ── 4. Garde-fous ─────────────────────────────────────────────────────────
 
     [Fact]

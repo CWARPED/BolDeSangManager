@@ -277,7 +277,9 @@ public class AmeliorationsMultiplesTests : IDisposable
                 TeamPlayerId = r.TeamPlayerId, EstCoteDomicile = r.EstCoteDomicile, Touchdowns = r.Touchdowns,
                 PspGagnes = r.PspGagnes
             }).ToList();
-            var modif = new MatchSheet { TouchdownsDomicile = feuille.TouchdownsDomicile, TouchdownsExterieur = feuille.TouchdownsExterieur };
+            // Les gains changent : une correction sans effet sur les équipes ne défait rien.
+            var modif = new MatchSheet { TouchdownsDomicile = feuille.TouchdownsDomicile, TouchdownsExterieur = feuille.TouchdownsExterieur,
+                                         GainsDomicile = feuille.GainsDomicile + 10000 };
             await Matchs(db).ModifierFeuilleAsync(c.MatchId, modif, records);
         }
 

@@ -1416,3 +1416,7 @@ td.cellule-edition { padding: 4px 8px 12px !important; border-bottom: none !impo
     .table-compacte .mud-table-cell.c-s3,
     .table-compacte .mud-table-cell.c-pts { white-space: nowrap; }
 }
+
+/* Bandeau de correction (après-match) : liste des choix annulés à ressaisir. */
+.choix-annules { margin: 4px 0 0; padding-left: 20px; }
+.choix-annules li { margin-bottom: 2px; }
