@@ -34,7 +34,7 @@ else
             <MudText Typo="Typo.body2" Color="Color.Secondary">
                 @if (_match.Division?.League is { } ligueDuMatch)
                 {
-                    <MudLink Href="@($"/ligues/{ligueDuMatch.Id}")" Typo="Typo.body2" Color="Color.Inherit">
+                    <MudLink Href="@($"/ligues/{ligueDuMatch.Id}")" Typo="Typo.body2" Color="Color.Inherit" Underline="Underline.Always">
                         <PastilleLigue Ligue="ligueDuMatch" />@ligueDuMatch.Nom
                     </MudLink>
                     <text> — </text>
@@ -75,7 +75,7 @@ else
         <MudGrid Class="score-grid">
             <MudItem xs="6" sm="5" Class="text-center">
                 <div>
-                    <MudLink Href="@($"/equipes/{_match.EquipeDomicileId}")" Typo="Typo.subtitle1" Color="Color.Inherit"><b>@_match.EquipeDomicile?.Nom</b></MudLink>
+                    <MudLink Href="@($"/equipes/{_match.EquipeDomicileId}")" Typo="Typo.subtitle1" Color="Color.Inherit" Underline="Underline.Always"><b>@_match.EquipeDomicile?.Nom</b></MudLink>
                 </div>
                 <MudText Typo="Typo.caption" Color="Color.Secondary">
                     @DisplayHelpers.NomCoach(_match.EquipeDomicile?.Coach)
@@ -83,7 +83,7 @@ else
             </MudItem>
             <MudItem xs="6" sm="5" Class="text-center score-away">
                 <div>
-                    <MudLink Href="@($"/equipes/{_match.EquipeExterieurId}")" Typo="Typo.subtitle1" Color="Color.Inherit"><b>@_match.EquipeExterieur?.Nom</b></MudLink>
+                    <MudLink Href="@($"/equipes/{_match.EquipeExterieurId}")" Typo="Typo.subtitle1" Color="Color.Inherit" Underline="Underline.Always"><b>@_match.EquipeExterieur?.Nom</b></MudLink>
                 </div>
                 <MudText Typo="Typo.caption" Color="Color.Secondary">
                     @DisplayHelpers.NomCoach(_match.EquipeExterieur?.Coach)

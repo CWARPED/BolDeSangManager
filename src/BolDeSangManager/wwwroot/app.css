@@ -1295,3 +1295,9 @@ td.cellule-edition { padding: 4px 8px 12px !important; border-bottom: none !impo
    une liste continue, séparée par un simple filet. */
 .regles-speciales .mud-expand-panel.mud-panel-expanded { margin: 0; }
 .regles-speciales .mud-expand-panel + .mud-expand-panel { border-top: 1px solid var(--mud-palette-lines-default); }
+
+/* « text-center » est une classe Bootstrap : elle n'existe pas dans MudBlazor,
+   et 13 blocs l'utilisaient sans effet (score d'un match, tuiles Trésorerie /
+   VEA / Bilan de la fiche d'équipe, chiffres du profil) — tout restait calé à
+   gauche. La définir ici corrige les 13 d'un coup. */
+.text-center { text-align: center; }
