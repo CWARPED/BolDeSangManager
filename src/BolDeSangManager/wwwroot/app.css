@@ -384,6 +384,23 @@ h1:focus {
     clear: both;
 }
 
+/* Évènement de l'association (#27) : fond doré, distinct d'un match de ligue. */
+.calendrier-evenement {
+    background: rgba(255, 193, 7, 0.18);
+    border-left: 3px solid #ffc107;
+    border-radius: 2px;
+    padding: 2px 4px;
+    margin-bottom: 2px;
+    font-size: 0.68rem;
+    line-height: 1.25;
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    clear: both;
+}
+.calendrier-evenement:hover { background: rgba(255, 193, 7, 0.32); }
+
 /* Couleur de la LIGUE (variables posées par Home.razor, CouleursLigue) ;
    repli sur le rouge maison si un match n'a pas de ligue chargée. */
 .calendrier-match {

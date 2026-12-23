@@ -1,0 +1,145 @@
+@using BolDeSangManager.Data.Enums
+@inject EvenementService EvenementService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+@*
+    Évènement de l'association (#27). Lecture pour tout membre ; les admins et
+    grands commissaires (PeutGerer) y créent, modifient et suppriment.
+*@
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            @(PeutGerer ? (_e.Id == 0 ? "Nouvel évènement" : "Modifier l'évènement")
+                        : $"{EvenementService.Icone(_e.Type)} {_e.Titre}")
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (PeutGerer)
+        {
+            <MudTextField @bind-Value="_e.Titre" Label="Titre" Variant="Variant.Outlined" Class="mb-3"
+                          MaxLength="@EvenementService.TitreLongueurMax" Immediate="true" />
+            <MudSelect T="TypeEvenement" @bind-Value="_e.Type" Label="Type" Variant="Variant.Outlined" Class="mb-3">
+                @foreach (var t in Enum.GetValues<TypeEvenement>())
+                {
+                    <MudSelectItem Value="t">@EvenementService.Icone(t) @EvenementService.Libelle(t)</MudSelectItem>
+                }
+            </MudSelect>
+            <MudDatePicker @bind-Date="_date" Label="Date" Variant="Variant.Outlined" Class="mb-3"
+                           PickerVariant="PickerVariant.Dialog" Editable="true" DateFormat="dd/MM/yyyy" />
+            <MudTimePicker @bind-Time="_e.Heure" Label="Heure (facultatif)" Variant="Variant.Outlined" Class="mb-3"
+                           Editable="true" AmPm="false" Clearable="true" />
+            <MudTextField @bind-Value="_e.Lieu" Label="Lieu (facultatif)" Variant="Variant.Outlined" Class="mb-3"
+                          MaxLength="@EvenementService.LieuLongueurMax" />
+            <MudTextField @bind-Value="_e.Description" Label="Description (facultatif)" Variant="Variant.Outlined"
+                          Lines="3" AutoGrow="true" MaxLength="@EvenementService.DescriptionLongueurMax" />
+            <MudSwitch T="bool" @bind-Value="_e.ChaqueAnnee" Color="Color.Error" Label="Revient chaque année" Class="mt-2" />
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                @EvenementService.Libelle(_e.Type) · @Jour.ToString("dddd d MMMM yyyy")@(_e.Heure is TimeSpan h ? $" à {h:hh\\hmm}" : "")
+            </MudText>
+            @if (!string.IsNullOrWhiteSpace(_e.Lieu))
+            {
+                <MudText Typo="Typo.body2" Class="mt-2">
+                    <MudIcon Icon="@Icons.Material.Filled.Place" Size="Size.Small" Style="vertical-align:middle" /> @_e.Lieu
+                </MudText>
+            }
+            @if (!string.IsNullOrWhiteSpace(_e.Description))
+            {
+                <MudText Typo="Typo.body2" Class="mt-3" Style="white-space:pre-line">@_e.Description</MudText>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        @if (PeutGerer && _e.Id != 0)
+        {
+            <MudButton Color="Color.Error" OnClick="Supprimer" Disabled="@_enCours">Supprimer</MudButton>
+            <MudSpacer />
+        }
+        <MudButton OnClick="@(() => MudDialog.Cancel())">@(PeutGerer ? "Annuler" : "Fermer")</MudButton>
+        @if (PeutGerer)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Enregistrer"
+                       Disabled="@(_enCours || string.IsNullOrWhiteSpace(_e.Titre) || _date is null)">
+                Enregistrer
+            </MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>Null = création.</summary>
+    [Parameter] public EvenementAsso? Evenement { get; set; }
+
+    /// <summary>Jour de l'occurrence consultée (ou jour proposé à la création).</summary>
+    [Parameter] public DateTime Jour { get; set; } = DateTime.Today;
+
+    [Parameter] public string UserId { get; set; } = "";
+    [Parameter] public bool PeutGerer { get; set; }
+
+    // Copie de travail : rien ne touche l'évènement affiché tant qu'on n'enregistre pas.
+    EvenementAsso _e = new();
+    DateTime? _date;
+    bool _enCours;
+
+    protected override void OnInitialized()
+    {
+        if (Evenement is { } src)
+        {
+            _e = new EvenementAsso
+            {
+                Id = src.Id, Titre = src.Titre, Type = src.Type, Date = src.Date, Heure = src.Heure,
+                Lieu = src.Lieu, Description = src.Description, ChaqueAnnee = src.ChaqueAnnee
+            };
+            _date = src.Date;
+        }
+        else
+        {
+            _date = Jour.Date;
+        }
+    }
+
+    async Task Enregistrer()
+    {
+        if (_date is null) return;
+        _enCours = true;
+        try
+        {
+            _e.Date = _date.Value.Date;
+            await EvenementService.EnregistrerAsync(UserId, _e);
+            Snackbar.Add("Évènement enregistré.", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (InvalidOperationException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally { _enCours = false; }
+    }
+
+    async Task Supprimer()
+    {
+        var ok = await DialogService.ShowMessageBox("Supprimer l'évènement",
+            $"Supprimer « {_e.Titre} »" + (_e.ChaqueAnnee ? " pour toutes les années ?" : " ?"),
+            yesText: "Supprimer", cancelText: "Annuler");
+        if (ok != true) return;
+
+        _enCours = true;
+        try
+        {
+            await EvenementService.SupprimerAsync(UserId, _e.Id);
+            Snackbar.Add("Évènement supprimé.", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (InvalidOperationException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally { _enCours = false; }
+    }
+}

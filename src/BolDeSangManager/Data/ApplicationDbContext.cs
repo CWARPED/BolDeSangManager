@@ -49,6 +49,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<TeamTypeSpecialRule> TeamTypeSpecialRules => Set<TeamTypeSpecialRule>();
     public DbSet<ModificationLibre> ModificationsLibres => Set<ModificationLibre>();
     public DbSet<Annonce> Annonces => Set<Annonce>();
+    public DbSet<EvenementAsso> EvenementsAsso => Set<EvenementAsso>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

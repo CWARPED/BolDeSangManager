@@ -124,3 +124,15 @@ public enum ModeSaisieFeuille
     Cartes  = 0,
     Tableau = 1
 }
+
+/// <summary>
+/// Nature d'un évènement de l'association au calendrier général (#27).
+/// ⚠️ Persisté en int : ne jamais réordonner, ajouter à la fin.
+/// </summary>
+public enum TypeEvenement
+{
+    Tournoi      = 0,
+    Rencontre    = 1,
+    Anniversaire = 2,
+    Autre        = 3
+}

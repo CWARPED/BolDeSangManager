@@ -209,6 +209,45 @@ namespace BolDeSangManager.Migrations
                     b.ToTable("EcheancesRondes");
                 });
 
+            modelBuilder.Entity("BolDeSangManager.Data.Models.EvenementAsso", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("ChaqueAnnee")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreeLe")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreeParId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("TEXT");
+
+                    b.Property<TimeSpan?>("Heure")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Lieu")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Titre")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("EvenementsAsso");
+                });
+
             modelBuilder.Entity("BolDeSangManager.Data.Models.Game", b =>
                 {
                     b.Property<int>("Id")

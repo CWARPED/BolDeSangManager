@@ -6,6 +6,7 @@
 @inject TeamService TeamService
 @inject MatchService MatchService
 @inject AccueilService AccueilService
+@inject EvenementService EvenementService
 @inject NavigationManager Nav
 @inject AuthenticationStateProvider AuthProvider
 @inject BolDeSangManager.Services.IAuthorizationService Auth
@@ -116,6 +117,7 @@
         }
 
         _mesMatchs = SelectionnerPourAccueil(visibles, _userId, _mesEquipeIds);
+        _peutGererEvenements = await EvenementService.PeutGererAsync(_userId);
 
         await ChargerCalendrierAsync();
     }
@@ -167,6 +169,16 @@
                         Calendrier
                     </MudText>
                 </CardHeaderContent>
+                <CardHeaderActions>
+                    @* Évènements de l'asso (#27) : admins et grands commissaires. *@
+                    @if (_peutGererEvenements)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Add" OnClick="@(() => OuvrirEvenement(null, DateTime.Today))">
+                            Évènement
+                        </MudButton>
+                    }
+                </CardHeaderActions>
             </MudCardHeader>
             <MudCardContent>
                 @* Navigation : chevrons DE PART ET D'AUTRE du mois, sur une seule
@@ -206,10 +218,18 @@
                             var duJour = _matchsCalendrier
                                 .Where(m => DateCalendrier(m).Date == jour.Date)
                                 .OrderBy(DateCalendrier).ToList();
+                            var evtsDuJour = _evenementsCalendrier.Where(o => o.Jour == jour.Date).ToList();
                             var horsMois = jour.Month != _moisCalendrier.Month;
                             <div class="calendrier-case @(horsMois ? "hors-mois" : "") @(jour.Date == DateTime.Today ? "aujourdhui" : "")">
                                 <div class="calendrier-numero" style="@(duJour.Count > 0 ? "cursor:pointer" : "")"
                                      @onclick="@(() => OuvrirJour(jour, duJour))">@jour.Day</div>
+                                @foreach (var o in evtsDuJour)
+                                {
+                                    <div class="calendrier-evenement" @onclick="@(() => OuvrirEvenement(o.Evenement, o.Jour))"
+                                         title="@TitreEvenement(o)">
+                                        @EvenementService.Icone(o.Evenement.Type) @o.Evenement.Titre
+                                    </div>
+                                }
                                 @foreach (var m in duJour.Take(3))
                                 {
                                     var joue = BrouillardHelpers.EstJoue(m);
@@ -238,6 +258,27 @@
                                 .Where(m => DateCalendrier(m).Month == _moisCalendrier.Month
                                          && DateCalendrier(m).Year == _moisCalendrier.Year)
                                 .OrderBy(DateCalendrier).ToList();
+                        }
+                        @{
+                            var evtsDuMois = _evenementsCalendrier
+                                .Where(o => o.Jour.Month == _moisCalendrier.Month && o.Jour.Year == _moisCalendrier.Year)
+                                .ToList();
+                        }
+                        @if (evtsDuMois.Count > 0)
+                        {
+                            <MudList T="OccurrenceEvenement" Dense="true">
+                                @foreach (var o in evtsDuMois)
+                                {
+                                    <MudListItem Style="cursor:pointer" OnClick="@(() => OuvrirEvenement(o.Evenement, o.Jour))">
+                                        <MudText Typo="Typo.body2">
+                                            @EvenementService.Icone(o.Evenement.Type)
+                                            <b>@o.Jour.ToString("ddd d")</b>
+                                            @(o.Evenement.Heure is TimeSpan h ? $" · {h:hh\\hmm}" : "") · @o.Evenement.Titre
+                                        </MudText>
+                                    </MudListItem>
+                                }
+                            </MudList>
+                            <MudDivider Class="my-1" />
                         }
                         @if (duMois.Count == 0)
                         {
@@ -467,6 +508,31 @@
 
     // ── Calendrier général des matchs (#27) ───────────────────────────────────
     List<Match>? _matchsCalendrier;
+
+    // Évènements de l'association (#27), affichés avec les matchs.
+    List<OccurrenceEvenement> _evenementsCalendrier = [];
+    bool _peutGererEvenements;
+
+    static string TitreEvenement(OccurrenceEvenement o) =>
+        $"{EvenementService.Libelle(o.Evenement.Type)} — {o.Evenement.Titre}"
+        + (o.Evenement.Heure is TimeSpan h ? $" · {h:hh\\hmm}" : "")
+        + (string.IsNullOrWhiteSpace(o.Evenement.Lieu) ? "" : $" · {o.Evenement.Lieu}");
+
+    /// <summary>Ouvre un évènement (null = création, réservée à qui peut gérer).</summary>
+    async Task OuvrirEvenement(EvenementAsso? evenement, DateTime jour)
+    {
+        var parametres = new DialogParameters<EvenementDialog>
+        {
+            { x => x.Evenement, evenement },
+            { x => x.Jour, jour },
+            { x => x.UserId, _userId },
+            { x => x.PeutGerer, _peutGererEvenements },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.ExtraSmall, FullWidth = true, CloseOnEscapeKey = true };
+        var dialog = await DialogService.ShowAsync<EvenementDialog>(null, parametres, options);
+        if (await dialog.Result is { Canceled: false })
+            await ChargerCalendrierAsync();
+    }
     DateTime _moisCalendrier = PremierDuMois(DateTime.Today);
 
     static DateTime PremierDuMois(DateTime d) => new(d.Year, d.Month, 1);
@@ -523,6 +589,7 @@
         var fin = jours[^1].Date.AddDays(2);
 
         var tous = await MatchService.GetMatchsCalendrierAsync(debut, fin);
+        _evenementsCalendrier = await EvenementService.GetEntreAsync(jours[0], jours[^1]);
 
         var brouillardParLigue = (_ligues ?? []).ToDictionary(l => l.Id, l => l.ModeBrouillard);
         _matchsCalendrier = BrouillardHelpers.FiltrerVisiblesMultiLigues(
