@@ -1,8 +1,7 @@
 @*
-    Menu principal. Six entrées pour un coach, dans l'ordre de fréquence
-    d'usage. Règles : pas d'entrée qui double un bouton de page (« Créer une
-    ligue » est sur /ligues), une seule entrée d'administration, et le profil
-    s'ouvre par l'icône de la barre du haut.
+    Menu principal, dans l'ordre de fréquence d'usage. Règles : pas d'entrée
+    qui double un bouton de page (« Créer une ligue » est sur /ligues) et une
+    seule entrée d'administration.
 *@
 <MudNavMenu>
 
@@ -28,6 +27,12 @@
             </MudNavLink>
             <MudNavLink Href="/regles" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.MenuBook">
                 Règles
+            </MudNavLink>
+
+            <MudDivider Class="my-1" />
+
+            <MudNavLink Href="/profil" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.ManageAccounts">
+                Mon profil
             </MudNavLink>
         </Authorized>
 

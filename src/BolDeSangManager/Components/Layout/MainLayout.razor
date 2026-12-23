@@ -1,4 +1,7 @@
 @inherits LayoutComponentBase
+@using Microsoft.EntityFrameworkCore
+@using BolDeSangManager.Data
+@inject IServiceScopeFactory Scopes
 
 <MudThemeProvider Theme="@_theme" IsDarkMode="true" />
 <MudProviders />
@@ -18,8 +21,10 @@
         <MudSpacer />
         <AuthorizeView>
             <Authorized>
-                <MudText Typo="Typo.body2" Class="mr-2 d-none d-sm-flex">
-                    @context.User.Identity?.Name
+                @* Le pseudo, pas l'e-mail (Identity.Name) : c'est le nom que les
+                   autres coaches voient partout. *@
+                <MudText Typo="Typo.body2" Class="mr-1 appbar-pseudo">
+                    @(_pseudo ?? context.User.Identity?.Name)
                 </MudText>
                 <MudIconButton Icon="@Icons.Material.Filled.AccountCircle"
                                Color="Color.Inherit" Href="/profil"
@@ -58,6 +63,28 @@
 
 @code {
     bool _drawerOpen = false;
+
+    [CascadingParameter] Task<AuthenticationState>? AuthState { get; set; }
+
+    string? _pseudo;
+
+    /// <summary>
+    /// Pseudo du membre connecté, lu dans un scope À PART : la page rendue en
+    /// même temps utilise le DbContext de la requête, et deux lectures
+    /// simultanées sur le même contexte lèvent une exception.
+    /// </summary>
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthState is null) return;
+        var user = (await AuthState).User;
+        var id = user.FindFirst(c => c.Type.Contains("nameidentifier"))?.Value;
+        if (id is null) return;
+
+        using var scope = Scopes.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var pseudo = await db.Users.Where(u => u.Id == id).Select(u => u.PseudoCoach).FirstOrDefaultAsync();
+        if (!string.IsNullOrWhiteSpace(pseudo)) _pseudo = pseudo.Trim();
+    }
 
     void ToggleDrawer() => _drawerOpen = !_drawerOpen;
 

@@ -1301,3 +1301,81 @@ td.cellule-edition { padding: 4px 8px 12px !important; border-bottom: none !impo
    VEA / Bilan de la fiche d'équipe, chiffres du profil) — tout restait calé à
    gauche. La définir ici corrige les 13 d'un coup. */
 .text-center { text-align: center; }
+
+/* ------------------------------------------------------------
+   Tables compactes sur téléphone (effectif d'une équipe, classement).
+   Sous 600px, MudTable empile UNE LIGNE PAR COLONNE : un joueur prenait
+   une douzaine de lignes, une équipe de 13 joueurs huit écrans. Ici chaque
+   ligne du tableau devient une petite carte en grille de 30 colonnes :
+   titre, sous-titre, puis les chiffres côte à côte avec leur libellé court
+   (attr data-label) au-dessus. Le bureau n'est pas touché.
+     c-num / c-nom / c-action : n°, nom, crayon sur la même ligne
+     c-titre (+ c-avec-pts et c-pts : total à droite du titre)
+     c-sous (+ c-moitie) : ligne secondaire grisée
+     c-s5 / c-s6 / c-s3  : 5, 6 ou 3 chiffres par ligne
+     c-ligne : « libellé : valeur » sur une ligne ; c-vide : cellule masquée
+   ------------------------------------------------------------ */
+@media (max-width: 599.98px) {
+    .table-compacte .mud-table-body > .mud-table-row {
+        display: grid !important;
+        grid-template-columns: repeat(30, 1fr);
+        align-items: center;
+        padding: 8px 4px;
+        border-bottom: 1px solid var(--mud-palette-table-lines);
+    }
+    .table-compacte .mud-table-row > .mud-table-cell {
+        display: block !important;
+        grid-column: 1 / -1;
+        min-width: 0;
+        padding: 1px 4px !important;
+        border: none !important;
+        text-align: start !important;
+    }
+    .table-compacte .mud-table-cell::before { display: none !important; }
+
+    .table-compacte .mud-table-row > .mud-table-cell.c-num    { grid-column: span 3 !important; color: var(--mud-palette-text-secondary); }
+    .table-compacte .mud-table-row > .mud-table-cell.c-nom    { grid-column: span 23 !important; }
+    .table-compacte .mud-table-row > .mud-table-cell.c-action { grid-column: 27 / -1 !important; grid-row: 1; text-align: end !important; }
+    .table-compacte .mud-table-row > .mud-table-cell.c-avec-pts { grid-column: span 24 !important; }
+    .table-compacte .mud-table-row > .mud-table-cell.c-pts {
+        grid-column: 25 / -1 !important; grid-row: 1; text-align: end !important;
+        font-size: 1.15rem; color: var(--mud-palette-primary); white-space: nowrap;
+    }
+    .table-compacte .mud-table-row > .mud-table-cell.c-pts::after { content: " pts"; font-size: 11px; color: var(--mud-palette-text-secondary); }
+    .table-compacte .mud-table-row > .mud-table-cell.c-sous   { font-size: 12px; color: var(--mud-palette-text-secondary); }
+    .table-compacte .mud-table-row > .mud-table-cell.c-moitie { grid-column: span 15 !important; }
+    .table-compacte .mud-table-row > .mud-table-cell.c-moitie + .c-moitie { text-align: end !important; }
+
+    .table-compacte .mud-table-row > .mud-table-cell.c-s5,
+    .table-compacte .mud-table-row > .mud-table-cell.c-s6,
+    .table-compacte .mud-table-row > .mud-table-cell.c-s3 {
+        text-align: center !important;
+        margin-top: 4px;
+        padding: 2px 0 !important;
+        background-color: rgba(255, 255, 255, 0.04);
+    }
+    .table-compacte .mud-table-row > .mud-table-cell.c-s5 { grid-column: span 6 !important; }
+    .table-compacte .mud-table-row > .mud-table-cell.c-s6 { grid-column: span 5 !important; }
+    .table-compacte .mud-table-row > .mud-table-cell.c-s3 { grid-column: span 10 !important; }
+    .table-compacte .mud-table-row > .mud-table-cell.c-s5::before,
+    .table-compacte .mud-table-row > .mud-table-cell.c-s6::before,
+    .table-compacte .mud-table-row > .mud-table-cell.c-s3::before {
+        display: block !important;
+        content: attr(data-label);
+        font-size: 10px; font-weight: 400; padding: 0;
+        color: var(--mud-palette-text-secondary);
+    }
+    .table-compacte .mud-table-row > .mud-table-cell.c-ligne::before {
+        display: inline !important;
+        content: attr(data-label) " : ";
+        font-weight: 400; padding: 0;
+        color: var(--mud-palette-text-secondary);
+    }
+    .table-compacte .mud-table-row > .mud-table-cell.c-vide { display: none !important; }
+    /* Panneau d'édition ouvert sous une ligne : pleine largeur. */
+    .table-compacte .mud-table-body > .mud-table-row > td.cellule-edition { grid-column: 1 / -1 !important; }
+}
+
+/* Pseudo dans la barre du haut : coupé proprement s'il est long (téléphone). */
+.appbar-pseudo { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 600px) { .appbar-pseudo { max-width: 260px; } }

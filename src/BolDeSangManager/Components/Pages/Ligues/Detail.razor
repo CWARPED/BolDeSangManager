@@ -373,7 +373,7 @@ else
             {
                 <MudText Typo="Typo.subtitle1" Class="mb-2"><b>@division.Nom</b></MudText>
                 <MudTable Items="@GetEquipesSorted(division)"
-                          Dense="true" Hover="true" Elevation="0" Class="mb-4">
+                          Dense="true" Hover="true" Elevation="0" Class="mb-4 table-compacte">
                     <HeaderContent>
                         <MudTh>Équipe</MudTh>
                         <MudTh>Coach</MudTh>
@@ -387,18 +387,18 @@ else
                         <MudTh Style="text-align:center">Pts</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="equipe">
-                        <MudTd DataLabel="Équipe">
+                        <MudTd DataLabel="Équipe" Class="c-titre c-avec-pts">
                             <MudLink Href="@($"/equipes/{equipe.Id}")">@equipe.Nom</MudLink>
                         </MudTd>
-                        <MudTd DataLabel="Coach">@DisplayHelpers.NomCoach(equipe.Coach)</MudTd>
-                        <MudTd DataLabel="Race/Collège">@equipe.TeamType?.Nom</MudTd>
-                        <MudTd DataLabel="Joués" Style="text-align:center">@equipe.NombreMatchsJoues</MudTd>
-                        <MudTd DataLabel="Victoires" Style="text-align:center">@equipe.NombreVictoires</MudTd>
-                        <MudTd DataLabel="Nuls" Style="text-align:center">@equipe.NombreNuls</MudTd>
-                        <MudTd DataLabel="Défaites" Style="text-align:center">@equipe.NombreDefaites</MudTd>
-                        <MudTd DataLabel="TDs marqués" Style="text-align:center" Class="mud-success-text">@equipe.TouchdownsMarques</MudTd>
-                        <MudTd DataLabel="TDs encaissés" Style="text-align:center" Class="mud-error-text">@equipe.TouchdownsConcedes</MudTd>
-                        <MudTd DataLabel="Points" Style="text-align:center"><b>@equipe.PointsLigue</b></MudTd>
+                        <MudTd DataLabel="Coach" Class="c-sous c-moitie">@DisplayHelpers.NomCoach(equipe.Coach)</MudTd>
+                        <MudTd DataLabel="Race/Collège" Class="c-sous c-moitie">@equipe.TeamType?.Nom</MudTd>
+                        <MudTd DataLabel="J" Class="c-s6" Style="text-align:center">@equipe.NombreMatchsJoues</MudTd>
+                        <MudTd DataLabel="V" Class="c-s6" Style="text-align:center">@equipe.NombreVictoires</MudTd>
+                        <MudTd DataLabel="N" Class="c-s6" Style="text-align:center">@equipe.NombreNuls</MudTd>
+                        <MudTd DataLabel="D" Class="c-s6" Style="text-align:center">@equipe.NombreDefaites</MudTd>
+                        <MudTd DataLabel="TD +" Style="text-align:center" Class="c-s6 mud-success-text">@equipe.TouchdownsMarques</MudTd>
+                        <MudTd DataLabel="TD −" Style="text-align:center" Class="c-s6 mud-error-text">@equipe.TouchdownsConcedes</MudTd>
+                        <MudTd DataLabel="Points" Class="c-pts" Style="text-align:center"><b>@equipe.PointsLigue</b></MudTd>
                     </RowTemplate>
                 </MudTable>
             }

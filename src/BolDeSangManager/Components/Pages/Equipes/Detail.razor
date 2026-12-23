@@ -203,7 +203,7 @@ else
         <!-- Effectif -->
         <MudTabPanel Text="@($"Effectif ({_equipe.Joueurs.Count(j => !j.EstMort && !j.EstRetraite)})")" Icon="@Icons.Material.Filled.Group">
             <div style="overflow-x:auto">
-                <MudTable Items="@_equipe.Joueurs.Where(j => !j.EstMort && !j.EstRetraite).OrderBy(j => j.Numero)" Dense="true" Hover="true" Elevation="0"
+                <MudTable Items="@_equipe.Joueurs.Where(j => !j.EstMort && !j.EstRetraite).OrderBy(j => j.Numero)" Dense="true" Hover="true" Elevation="0" Class="table-compacte"
                           RowClassFunc="@((TeamPlayer j, int _) => j.Id == _editionJoueurId ? "ligne-en-edition" : "")">
                     <HeaderContent>
                         <MudTh>#</MudTh>
@@ -225,15 +225,15 @@ else
                         }
                     </HeaderContent>
                     <RowTemplate Context="j">
-                        <MudTd DataLabel="N°">@j.Numero</MudTd>
-                        <MudTd DataLabel="Nom">
+                        <MudTd DataLabel="N°" Class="c-num">@j.Numero</MudTd>
+                        <MudTd DataLabel="Nom" Class="c-nom">
                             <b>@j.Nom</b>
                             @if (j.EstCapitaine)
                             {
                                 <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="ml-1">Capitaine</MudChip>
                             }
                         </MudTd>
-                        <MudTd DataLabel="Poste">
+                        <MudTd DataLabel="Poste" Class="c-sous">
                             <div>@j.PlayerPosition?.Nom</div>
                             @if (!string.IsNullOrEmpty(j.PlayerPosition?.MotsCles))
                             {
@@ -242,11 +242,11 @@ else
                                 </div>
                             }
                         </MudTd>
-                        <MudTd DataLabel="Mouvement" Style="@InjuryCellStyle(j.ModMouvement)">@StatInt(j.PlayerPosition?.Mouvement ?? 0, j.ModMouvement)</MudTd>
-                        <MudTd DataLabel="Force" Style="@InjuryCellStyle(j.ModForce)">@StatInt(j.PlayerPosition?.Force ?? 0, j.ModForce)</MudTd>
-                        <MudTd DataLabel="Agilité" Style="@InjuryCellStyle(j.ModAgilite)">@StatStr(j.PlayerPosition?.Agilite ?? "-", j.ModAgilite, false)</MudTd>
-                        <MudTd DataLabel="Passe" Style="@InjuryCellStyle(j.ModCapacitePasse)">@StatStr(j.PlayerPosition?.CapacitePasse ?? "-", j.ModCapacitePasse, false)</MudTd>
-                        <MudTd DataLabel="Armure" Style="@InjuryCellStyle(j.ModArmure)">@StatStr(j.PlayerPosition?.Armure ?? "-", j.ModArmure, true)</MudTd>
+                        <MudTd DataLabel="M" Class="c-s5" Style="@InjuryCellStyle(j.ModMouvement)">@StatInt(j.PlayerPosition?.Mouvement ?? 0, j.ModMouvement)</MudTd>
+                        <MudTd DataLabel="F" Class="c-s5" Style="@InjuryCellStyle(j.ModForce)">@StatInt(j.PlayerPosition?.Force ?? 0, j.ModForce)</MudTd>
+                        <MudTd DataLabel="AG" Class="c-s5" Style="@InjuryCellStyle(j.ModAgilite)">@StatStr(j.PlayerPosition?.Agilite ?? "-", j.ModAgilite, false)</MudTd>
+                        <MudTd DataLabel="CP" Class="c-s5" Style="@InjuryCellStyle(j.ModCapacitePasse)">@StatStr(j.PlayerPosition?.CapacitePasse ?? "-", j.ModCapacitePasse, false)</MudTd>
+                        <MudTd DataLabel="AV" Class="c-s5" Style="@InjuryCellStyle(j.ModArmure)">@StatStr(j.PlayerPosition?.Armure ?? "-", j.ModArmure, true)</MudTd>
                         <MudTd DataLabel="Compétences">
                             @* Un seul bloc : en vue téléphone, MudTd aligne ses enfants
                                en ligne, ce qui écrasait compétences, menu et accès. *@
@@ -264,10 +264,10 @@ else
                             }
                             </div>
                         </MudTd>
-                        <MudTd DataLabel="PSP" Style="text-align:center">@j.PointsStarPlayer</MudTd>
-                        <MudTd DataLabel="Améliorations" Style="text-align:center">@LimitesAmelioration.NombreProgressions(j)</MudTd>
-                        <MudTd DataLabel="Valeur" Style="text-align:center">@ValeurJoueurCalculator.Calculer(j, ValeurJoueurCalculator.BaremeDe(_equipe)).ToString("N0")</MudTd>
-                        <MudTd DataLabel="Statut">
+                        <MudTd DataLabel="PSP" Class="c-s3" Style="text-align:center">@j.PointsStarPlayer</MudTd>
+                        <MudTd DataLabel="Amél." Class="c-s3" Style="text-align:center">@LimitesAmelioration.NombreProgressions(j)</MudTd>
+                        <MudTd DataLabel="Valeur" Class="c-s3" Style="text-align:center">@ValeurJoueurCalculator.Calculer(j, ValeurJoueurCalculator.BaremeDe(_equipe)).ToString("N0")</MudTd>
+                        <MudTd DataLabel="Statut" Class="@(j.ManqueSuivantMatch || BlessureHelpers.ASequelle(j) || BlessureHelpers.NombreBP(j) > 0 ? "" : "c-vide")">
                             @if (j.ManqueSuivantMatch)
                             {
                                 <MudChip T="string" Color="Color.Warning" Size="Size.Small">Rate prochain</MudChip>
@@ -288,7 +288,7 @@ else
                         </MudTd>
                         @if (_peutEditerJoueurs)
                         {
-                            <MudTd Style="text-align:right">@CrayonJoueur(j)</MudTd>
+                            <MudTd Class="c-action" Style="text-align:right">@CrayonJoueur(j)</MudTd>
                         }
                     </RowTemplate>
                     <ChildRowContent Context="jl">
@@ -316,7 +316,7 @@ else
                 @if (stars.Any())
                 {
                     <div style="overflow-x:auto">
-                        <MudTable Items="@stars" Dense="true" Elevation="0">
+                        <MudTable Items="@stars" Dense="true" Elevation="0" Class="table-compacte">
                             <HeaderContent>
                                 <MudTh>Nom</MudTh>
                                 <MudTh Style="text-align:center; white-space:nowrap">M</MudTh>
@@ -328,12 +328,12 @@ else
                                 <MudTh Style="text-align:center; white-space:nowrap">Valeur</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="sp">
-                                <MudTd DataLabel="Nom" Style="white-space:nowrap"><b>@sp.Nom</b></MudTd>
-                                <MudTd DataLabel="Mouvement" Style="text-align:center; white-space:nowrap">@sp.Mouvement</MudTd>
-                                <MudTd DataLabel="Force" Style="text-align:center; white-space:nowrap">@sp.Force</MudTd>
-                                <MudTd DataLabel="Agilité" Style="text-align:center; white-space:nowrap">@sp.Agilite</MudTd>
-                                <MudTd DataLabel="Passe" Style="text-align:center; white-space:nowrap">@sp.CapacitePasse</MudTd>
-                                <MudTd DataLabel="Armure" Style="text-align:center; white-space:nowrap">@sp.Armure</MudTd>
+                                <MudTd DataLabel="Nom" Class="c-titre" Style="white-space:nowrap"><b>@sp.Nom</b></MudTd>
+                                <MudTd DataLabel="M" Class="c-s5" Style="text-align:center; white-space:nowrap">@sp.Mouvement</MudTd>
+                                <MudTd DataLabel="F" Class="c-s5" Style="text-align:center; white-space:nowrap">@sp.Force</MudTd>
+                                <MudTd DataLabel="AG" Class="c-s5" Style="text-align:center; white-space:nowrap">@sp.Agilite</MudTd>
+                                <MudTd DataLabel="CP" Class="c-s5" Style="text-align:center; white-space:nowrap">@sp.CapacitePasse</MudTd>
+                                <MudTd DataLabel="AV" Class="c-s5" Style="text-align:center; white-space:nowrap">@sp.Armure</MudTd>
                                 <MudTd DataLabel="Compétences">
                                     <div>
                                         <MudText Typo="Typo.caption">@string.Join(", ", sp.CompetencesListe)</MudText>
@@ -346,7 +346,7 @@ else
                                         }
                                     </div>
                                 </MudTd>
-                                <MudTd DataLabel="Valeur" Style="text-align:center; white-space:nowrap">@prixStar[sp.Id].ToString("N0")</MudTd>
+                                <MudTd DataLabel="Valeur" Class="c-ligne" Style="text-align:center; white-space:nowrap">@prixStar[sp.Id].ToString("N0")</MudTd>
                             </RowTemplate>
                         </MudTable>
                     </div>
@@ -365,7 +365,7 @@ else
                 <div style="overflow-x:auto">
                     @* Atténuation par LIGNE, pas sur la table : le panneau d'édition
                        ouvert sous une ligne doit rester pleinement lisible. *@
-                    <MudTable Items="@absents" Dense="true" Elevation="0"
+                    <MudTable Items="@absents" Dense="true" Elevation="0" Class="table-compacte"
                               RowClassFunc="@((TeamPlayer j, int _) => j.Id == _editionJoueurId ? "ligne-absent ligne-en-edition" : "ligne-absent")">
                         <HeaderContent>
                             <MudTh>#</MudTh>
@@ -380,8 +380,8 @@ else
                             }
                         </HeaderContent>
                         <RowTemplate Context="j">
-                            <MudTd DataLabel="N°">@j.Numero</MudTd>
-                            <MudTd DataLabel="Nom">
+                            <MudTd DataLabel="N°" Class="c-num">@j.Numero</MudTd>
+                            <MudTd DataLabel="Nom" Class="c-nom">
                                 <span style="text-decoration:line-through">@j.Nom</span>
                                 @if (j.EstMort)
                                 {
@@ -389,7 +389,7 @@ else
                                              Size="Size.Small" Class="ml-1" title="Mort" />
                                 }
                             </MudTd>
-                            <MudTd DataLabel="Poste">@j.PlayerPosition?.Nom</MudTd>
+                            <MudTd DataLabel="Poste" Class="c-sous">@j.PlayerPosition?.Nom</MudTd>
                             <MudTd DataLabel="Statut">
                                 @if (j.EstMort)
                                 {
@@ -408,10 +408,10 @@ else
                             <MudTd DataLabel="Compétences">
                                 <MudText Typo="Typo.caption">@CompetencesJoueur(j)</MudText>
                             </MudTd>
-                            <MudTd DataLabel="Améliorations" Style="text-align:center">@LimitesAmelioration.NombreProgressions(j)</MudTd>
+                            <MudTd DataLabel="Améliorations" Class="c-ligne" Style="text-align:center">@LimitesAmelioration.NombreProgressions(j)</MudTd>
                             @if (_peutEditerJoueurs)
                             {
-                                <MudTd Style="text-align:right">@CrayonJoueur(j)</MudTd>
+                                <MudTd Class="c-action" Style="text-align:right">@CrayonJoueur(j)</MudTd>
                             }
                         </RowTemplate>
                         <ChildRowContent Context="jl">
