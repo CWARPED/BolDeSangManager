@@ -1,0 +1,114 @@
+@page "/annonces"
+@rendermode InteractiveServer
+@attribute [Authorize(Roles = "Admin,GrandCommissaire")]
+@inject AnnonceService AnnonceService
+@inject MarkdownService Markdown
+@inject AuthenticationStateProvider AuthProvider
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+@* Écrire à tous les membres (#11). Admins et grands commissaires ; le service
+   revérifie le droit. Un mail par membre, sauf ceux qui ont coupé les annonces
+   dans leur profil. *@
+
+<PageTitle>Écrire aux membres — BolDeSang Manager</PageTitle>
+
+<MudText Typo="Typo.h5" Color="Color.Error" Class="mb-4"><b>Écrire aux membres</b></MudText>
+
+<MudPaper Elevation="2" Class="pa-4 mb-4" Style="max-width:800px">
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+        @_destinataires membre(s) recevront ce message par e-mail.
+    </MudText>
+
+    <MudTextField @bind-Value="_sujet" Label="Sujet" Variant="Variant.Outlined" Class="mb-3"
+                  MaxLength="@AnnonceService.SujetLongueurMax" Immediate="true" Disabled="@_envoi" />
+
+    <MudTextField @bind-Value="_message" Label="Message" Variant="Variant.Outlined" Lines="8" AutoGrow="true"
+                  MaxLength="@AnnonceService.MessageLongueurMax" Immediate="true" Disabled="@_envoi"
+                  HelperText="Mise en forme : **gras**, *italique*, - liste, [texte](lien)" />
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-3 d-block">Aperçu</MudText>
+        <MudPaper Outlined="true" Class="pa-3 markdown-rendu">
+            @((MarkupString)Markdown.VersHtml(_message))
+        </MudPaper>
+    }
+
+    <div class="d-flex justify-end mt-4">
+        <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.Send"
+                   OnClick="Envoyer"
+                   Disabled="@(_envoi || _destinataires == 0 || string.IsNullOrWhiteSpace(_sujet) || string.IsNullOrWhiteSpace(_message))">
+            @(_envoi ? "Envoi en cours…" : "Envoyer")
+        </MudButton>
+    </div>
+</MudPaper>
+
+@if (_historique.Count > 0)
+{
+    <MudText Typo="Typo.h6" Class="mb-2">Annonces envoyées</MudText>
+    <MudExpansionPanels Elevation="1" Style="max-width:800px">
+        @foreach (var a in _historique)
+        {
+            <MudExpansionPanel>
+                <TitleContent>
+                    <MudText Typo="Typo.body1"><b>@a.Sujet</b></MudText>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        @a.EnvoyeeLe.ToLocalTime().ToString("d MMM yyyy 'à' HH'h'mm") · @a.AuteurPseudo ·
+                        @a.NombreDestinataires envoi(s)@(a.NombreEchecs > 0 ? $" · {a.NombreEchecs} échec(s)" : "")
+                    </MudText>
+                </TitleContent>
+                <ChildContent>
+                    <div class="reglement-rendu">@((MarkupString)Markdown.VersHtml(a.Message))</div>
+                </ChildContent>
+            </MudExpansionPanel>
+        }
+    </MudExpansionPanels>
+}
+
+@code {
+    string _userId = "";
+    string _sujet = "";
+    string _message = "";
+    int _destinataires;
+    bool _envoi;
+    List<Annonce> _historique = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthProvider.GetAuthenticationStateAsync();
+        _userId = authState.User.FindFirst(c => c.Type.Contains("nameidentifier"))?.Value ?? "";
+        _destinataires = await AnnonceService.CompterDestinatairesAsync();
+        _historique = await AnnonceService.GetHistoriqueAsync(_userId);
+    }
+
+    async Task Envoyer()
+    {
+        var ok = await DialogService.ShowMessageBox(
+            "Envoyer l'annonce",
+            $"Envoyer « {_sujet.Trim()} » à {_destinataires} membre(s) ? Un e-mail envoyé ne se rattrape pas.",
+            yesText: "Envoyer", cancelText: "Annuler");
+        if (ok != true) return;
+
+        _envoi = true;
+        StateHasChanged();
+        try
+        {
+            var r = await AnnonceService.EnvoyerAsync(_userId, _sujet, _message);
+            Snackbar.Add(
+                r.Echecs == 0 ? $"Annonce envoyée à {r.Envoyes} membre(s)."
+                              : $"Annonce envoyée à {r.Envoyes} membre(s), {r.Echecs} échec(s).",
+                r.Echecs == 0 ? Severity.Success : Severity.Warning);
+            _sujet = _message = "";
+            _historique = await AnnonceService.GetHistoriqueAsync(_userId);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _envoi = false;
+        }
+    }
+}

@@ -7,7 +7,7 @@ using MimeKit;
 namespace BolDeSangManager.Services;
 
 public class GmailEmailSender(SettingsService settings, ILogger<GmailEmailSender> logger)
-    : IEmailSender<ApplicationUser>
+    : IEmailSender<ApplicationUser>, IDiffuseurAnnonce
 {
     public async Task SendConfirmationLinkAsync(ApplicationUser user, string email, string confirmationLink) =>
         await SendAsync(email, "Confirmation de votre compte — BolDeSang Manager",
@@ -30,6 +30,13 @@ public class GmailEmailSender(SettingsService settings, ILogger<GmailEmailSender
         string to, string subject, string titre, string texte, string lien, string bouton,
         string? footer = null) =>
         SendAsync(to, subject, BuildEmail(titre, texte, lien, bouton, footer));
+
+    /// <summary>
+    /// Annonce de l'association (#11). <paramref name="corpsHtml"/> est du HTML
+    /// DÉJÀ assaini (rendu Markdown) ; le sujet, lui, est échappé ici.
+    /// </summary>
+    public Task EnvoyerAnnonceAsync(string to, string sujet, string corpsHtml, string? lienProfil) =>
+        SendAsync(to, $"{sujet} — BolDeSang Manager", BuildAnnonce(sujet, corpsHtml, lienProfil));
 
     /// <summary>
     /// Indique si le compte d'envoi Gmail est configuré (expéditeur + mot de passe d'application).
@@ -102,6 +109,38 @@ public class GmailEmailSender(SettingsService settings, ILogger<GmailEmailSender
                     <hr style="border:none;border-top:1px solid rgba(255,255,255,0.08);margin:24px 0" />
                     <p style="color:#757575;font-size:0.75rem;margin:0">
                       Blood Bowl &amp; Dungeon Bowl — Gestion de ligues associatives
+                    </p>
+                  </td>
+                </tr>
+              </table>
+            </td></tr>
+          </table>
+        </body>
+        </html>
+        """;
+
+    public static string BuildAnnonce(string sujet, string corpsHtml, string? lienProfil) => $"""
+        <!DOCTYPE html>
+        <html>
+        <body style="margin:0;padding:0;background:#121212;font-family:Arial,Helvetica,sans-serif">
+          <table width="100%" cellpadding="0" cellspacing="0">
+            <tr><td align="center" style="padding:40px 16px">
+              <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%">
+                <tr>
+                  <td style="background:#c62828;padding:24px 32px;border-radius:8px 8px 0 0">
+                    <span style="color:#fff;font-size:1.4rem;font-weight:bold">⚔ BolDeSang Manager</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="background:#1e1e1e;padding:32px;border-radius:0 0 8px 8px;color:#e0e0e0;line-height:1.6">
+                    <h2 style="color:#ef9a9a;margin-top:0">{System.Net.WebUtility.HtmlEncode(sujet)}</h2>
+                    {corpsHtml}
+                    <hr style="border:none;border-top:1px solid rgba(255,255,255,0.08);margin:24px 0" />
+                    <p style="color:#757575;font-size:0.75rem;margin:0">
+                      Annonce de l'association envoyée à tous les membres.
+                      {(lienProfil is not null
+                          ? $"Pour ne plus en recevoir : <a href=\"{lienProfil}\" style=\"color:#9e9e9e\">Mon profil</a> → Annonces."
+                          : "Pour ne plus en recevoir : Mon profil → Annonces.")}
                     </p>
                   </td>
                 </tr>

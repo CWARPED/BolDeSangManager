@@ -14,6 +14,7 @@
 @inject ISnackbar Snackbar
 @inject UserAccountService UserAccountService
 @inject AbonnementCalendrierService Abonnement
+@inject PreferencesMembreService Preferences
 @inject BolDeSangManager.Services.IAuthorizationService Auth
 
 <PageTitle>Mon Profil — BolDeSang Manager</PageTitle>
@@ -153,6 +154,18 @@ else
                         @(_changingEmail ? "Envoi…" : "Envoyer le lien de confirmation")
                     </MudButton>
                 </MudCardActions>
+            </MudCard>
+
+            <!-- Annonces de l'association (#11) -->
+            <MudCard Elevation="2" Class="mb-3">
+                <MudCardContent>
+                    <MudText Typo="Typo.subtitle1" Class="mb-1">
+                        <MudIcon Icon="@Icons.Material.Filled.Campaign" Class="mr-1" Size="Size.Small" />
+                        <b>Annonces</b>
+                    </MudText>
+                    <MudSwitch T="bool" Value="_recevoirAnnonces" ValueChanged="ChangerAnnonces" Color="Color.Error"
+                               Label="Recevoir les annonces de l'association par e-mail" />
+                </MudCardContent>
             </MudCard>
 
             <!-- Changer le mot de passe -->
@@ -435,6 +448,16 @@ else
 }
 
 @code {
+    bool _recevoirAnnonces = true;
+
+    async Task ChangerAnnonces(bool recevoir)
+    {
+        if (_user is null) return;
+        await Preferences.SetRecevoirAnnoncesAsync(_user.Id, recevoir);
+        _recevoirAnnonces = recevoir;
+        Snackbar.Add(recevoir ? "Vous recevrez les annonces." : "Vous ne recevrez plus les annonces.", Severity.Success);
+    }
+
     ApplicationUser? _user;
 
     /// <summary>
@@ -527,6 +550,7 @@ else
 
         _user = await UserManager.FindByIdAsync(userId);
         if (_user is null) { Nav.NavigateTo("/Account/Login"); return; }
+        _recevoirAnnonces = _user.RecevoirAnnonces;
 
         _verdict = await UserAccountService.EvaluerSuppressionAsync(userId);
 

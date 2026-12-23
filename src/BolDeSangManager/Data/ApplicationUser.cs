@@ -48,6 +48,13 @@ public class ApplicationUser : IdentityUser
     /// </summary>
     public ModeSaisieFeuille? ModeSaisieFeuille { get; set; }
 
+    /// <summary>
+    /// Le membre accepte de recevoir par e-mail les annonces de l'association
+    /// (#11). Vrai par défaut ; chacun le coupe depuis son profil. Ne concerne
+    /// pas les mails de fonctionnement (confirmation de feuille, mot de passe).
+    /// </summary>
+    public bool RecevoirAnnonces { get; set; } = true;
+
     public ICollection<Team> Equipes { get; set; } = [];
     public ICollection<League> LiguesCommissaireees { get; set; } = [];
 }

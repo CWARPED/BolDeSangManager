@@ -23,4 +23,16 @@ public class PreferencesMembreService(ApplicationDbContext db)
         user.ModeSaisieFeuille = mode;
         await db.SaveChangesAsync();
     }
+
+    /// <summary>Le membre reçoit-il les annonces de l'association par e-mail (#11) ?</summary>
+    public async Task<bool> GetRecevoirAnnoncesAsync(string userId) =>
+        await db.Users.Where(u => u.Id == userId).Select(u => u.RecevoirAnnonces).FirstOrDefaultAsync();
+
+    public async Task SetRecevoirAnnoncesAsync(string userId, bool recevoir)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId);
+        if (user is null || user.RecevoirAnnonces == recevoir) return;
+        user.RecevoirAnnonces = recevoir;
+        await db.SaveChangesAsync();
+    }
 }

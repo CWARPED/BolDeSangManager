@@ -78,6 +78,9 @@ namespace BolDeSangManager.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("RecevoirAnnonces")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("TEXT");
 
@@ -104,6 +107,41 @@ namespace BolDeSangManager.Migrations
                         .HasDatabaseName("UserNameIndex");
 
                     b.ToTable("AspNetUsers", (string)null);
+                });
+
+            modelBuilder.Entity("BolDeSangManager.Data.Models.Annonce", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AuteurId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AuteurPseudo")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("EnvoyeeLe")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("NombreDestinataires")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("NombreEchecs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Sujet")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Annonces");
                 });
 
             modelBuilder.Entity("BolDeSangManager.Data.Models.AppConfig", b =>
