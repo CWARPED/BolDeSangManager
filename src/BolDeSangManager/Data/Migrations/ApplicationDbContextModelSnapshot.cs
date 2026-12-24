@@ -666,6 +666,12 @@ namespace BolDeSangManager.Migrations
                     b.Property<bool>("ApresMatchExterieurValide")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("ApresMatchRouvertDomicileLe")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ApresMatchRouvertExterieurLe")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ChoixAnnulesDomicile")
                         .HasColumnType("TEXT");
 
@@ -1612,6 +1618,9 @@ namespace BolDeSangManager.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("CoutRecrutementPaye")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("EstCapitaine")
                         .HasColumnType("INTEGER");
 
@@ -1659,8 +1668,14 @@ namespace BolDeSangManager.Migrations
                     b.Property<int?>("RecrueGratuiteMatchId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("RecruteApresMatchId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("RecruteLe")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("RenvoyeApresMatchId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime?>("RenvoyeLe")
                         .HasColumnType("TEXT");

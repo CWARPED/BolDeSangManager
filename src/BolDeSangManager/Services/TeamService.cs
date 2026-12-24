@@ -616,12 +616,14 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
     /// de feuilles de match font partie de l'historique. Il perd le titre de
     /// capitaine. À enregistrer par l'appelant.
     /// </summary>
-    public void AppliquerRenvois(IEnumerable<TeamPlayer> joueurs)
+    /// <param name="apresMatchId">Match dont l'après-match fait ce renvoi (annulable avec lui).</param>
+    public void AppliquerRenvois(IEnumerable<TeamPlayer> joueurs, int? apresMatchId = null)
     {
         foreach (var j in joueurs)
         {
             j.EstRetraite = true;
             j.RenvoyeLe = DateTime.UtcNow;
+            j.RenvoyeApresMatchId = apresMatchId;
             j.EstCapitaine = false;
             logger.LogInformation("Joueur renvoyé : {Nom} (id={Id}) de l'équipe id={TeamId}", j.Nom, j.Id, j.TeamId);
         }
@@ -662,8 +664,13 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
             teamId, nombre, actuelles + nombre, total);
     }
 
-    public async Task<TeamPlayer> RecruterJoueurAsync(int teamId, int positionId, string nom, int numero) =>
-        await RecruterAsync(teamId, positionId, nom, numero, gratuit: false);
+    /// <param name="apresMatchId">
+    /// Match dont l'après-match fait cette embauche : la rend annulable par une
+    /// réouverture de l'après-match ou une correction de feuille.
+    /// </param>
+    public async Task<TeamPlayer> RecruterJoueurAsync(int teamId, int positionId, string nom, int numero,
+        int? apresMatchId = null) =>
+        await RecruterAsync(teamId, positionId, nom, numero, gratuit: false, matchId: apresMatchId);
 
     /// <summary>
     /// Saisie libre, écran « Modifier » pendant le tournoi : ajoute un joueur
@@ -843,6 +850,8 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
             // Trace la recrue offerte : c'est elle qui plafonne le droit à une
             // par phase d'après-match, et la supprimer rend ce droit.
             RecrueGratuiteMatchId = gratuit ? matchId : null,
+            RecruteApresMatchId = matchId,
+            CoutRecrutementPaye = matchId is null ? null : gratuit ? 0 : position.Cout,
             RecruteLe = DateTime.UtcNow
         };
         db.TeamPlayers.Add(joueur);

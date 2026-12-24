@@ -68,7 +68,29 @@ else
             </MudAlert>
         }
 
-@if (_match?.Feuille?.CorrigeeLe is DateTime corrigeeLe)
+@if (RouvertLe() is DateTime rouvertLe)
+        {
+            @* Réouverture de CET après-match seul par un commissaire : la
+               feuille n'a pas changé, mais les choix du coach ont été défaits. *@
+            <MudAlert Severity="Severity.Warning" Class="mb-4" Icon="@Icons.Material.Filled.Replay">
+                <b>Un commissaire a rouvert votre après-match</b>
+                le @rouvertLe.ToLocalTime().ToString("dd/MM/yyyy à HH'h'mm"). La feuille de match n'a pas changé.
+                <br />
+                Vos améliorations, recrues et renvois de ce match ont été <b>annulés</b> ; les PSP et l'or
+                vous ont été rendus. Les relances achetées restent acquises.
+                @if (ChoixAnnules().Count > 0)
+                {
+                    <div class="mt-2"><b>Vos choix annulés, à ressaisir :</b></div>
+                    <ul class="choix-annules">
+                        @foreach (var ligne in ChoixAnnules())
+                        {
+                            <li>@ligne</li>
+                        }
+                    </ul>
+                }
+            </MudAlert>
+        }
+        else if (_match?.Feuille?.CorrigeeLe is DateTime corrigeeLe)
         {
             @* Le coach arrive souvent par la liste des matchs, sans avoir lu son
                mail : sans ce bandeau, il retrouve un après-match vierge et croit
@@ -87,8 +109,8 @@ else
                     </span>
                 }
                 <br />
-                Vos choix d'après-match précédents ont été <b>annulés</b> et les PSP dépensés
-                vous ont été rendus : refaites vos améliorations.
+                Vos améliorations, recrues et renvois de ce match ont été <b>annulés</b> ; les PSP et l'or
+                vous ont été rendus. Les relances achetées restent acquises.
                 @if (ChoixAnnules().Count > 0)
                 {
                     <div class="mt-2"><b>Vos choix annulés, à ressaisir :</b></div>
@@ -518,6 +540,10 @@ else
     /// </summary>
     /// <summary>Le score a-t-il changé lors de la dernière correction ?</summary>
     /// <summary>Choix d'après-match annulés par la dernière correction, pour MON équipe.</summary>
+    DateTime? RouvertLe() => _estDomicile
+        ? _match?.Feuille?.ApresMatchRouvertDomicileLe
+        : _match?.Feuille?.ApresMatchRouvertExterieurLe;
+
     List<string> ChoixAnnules() =>
         ((_estDomicile ? _match?.Feuille?.ChoixAnnulesDomicile : _match?.Feuille?.ChoixAnnulesExterieur) ?? "")
             .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();

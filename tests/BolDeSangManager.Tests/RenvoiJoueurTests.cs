@@ -233,11 +233,38 @@ public class RenvoiJoueurTests : IDisposable
     }
 
     /// <summary>
-    /// Un joueur mis en retraite temporaire PUIS renvoyé : corriger la feuille
-    /// inverse la retraite temporaire, mais ne doit pas le faire revenir.
+    /// Un joueur mis en retraite temporaire PUIS renvoyé à l'après-match d'un
+    /// AUTRE match (ou en saisie libre) : corriger la feuille inverse la
+    /// retraite temporaire, mais ne doit pas le faire revenir.
     /// </summary>
     [Fact]
-    public async Task CorrectionFeuille_InversionRetraiteTemporaire_NeRamenePasUnRenvoye()
+    public async Task CorrectionFeuille_InversionRetraiteTemporaire_NeRamenePasUnRenvoyeDAilleurs()
+    {
+        var c = await SetupAsync(13);
+        await using (var db = _factory.CreateContext())
+        {
+            var j = (await db.TeamPlayers.FindAsync(c.Joueurs[0]))!;
+            j.EstRetraite = true;
+            db.PlayerInjuries.Add(new PlayerInjury { TeamPlayerId = j.Id, MatchId = c.MatchId, Type = InjuryType.RetraiteTemporaire });
+            Teams(db).AppliquerRenvois([j]);                // renvoi sans lien avec ce match
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = _factory.CreateContext())
+            await Matchs(db).ModifierFeuilleAsync(c.MatchId, new MatchSheet(), []);
+
+        var apres = await JoueurAsync(c.Joueurs[0]);
+        Assert.True(apres.EstRetraite);
+        Assert.NotNull(apres.RenvoyeLe);
+    }
+
+    /// <summary>
+    /// Le renvoi fait à l'après-match DE CE match, lui, est un choix que la
+    /// correction annule avec le reste : le joueur revient (et la retraite
+    /// temporaire que portait l'ancienne feuille est inversée avec elle).
+    /// </summary>
+    [Fact]
+    public async Task CorrectionFeuille_AnnuleLeRenvoiDeSonApresMatch()
     {
         var c = await SetupAsync(13);
         await using (var db = _factory.CreateContext())
@@ -248,13 +275,14 @@ public class RenvoiJoueurTests : IDisposable
             await db.SaveChangesAsync();
         }
         await ValiderAsync(c, [c.Joueurs[0]]);
+        Assert.Equal(c.MatchId, (await JoueurAsync(c.Joueurs[0])).RenvoyeApresMatchId);
 
         await using (var db = _factory.CreateContext())
             await Matchs(db).ModifierFeuilleAsync(c.MatchId, new MatchSheet(), []);
 
         var apres = await JoueurAsync(c.Joueurs[0]);
-        Assert.True(apres.EstRetraite);
-        Assert.NotNull(apres.RenvoyeLe);
+        Assert.False(apres.EstRetraite);
+        Assert.Null(apres.RenvoyeLe);
     }
 
     // ── Réglage par version : clonage, export/import ─────────────────────────

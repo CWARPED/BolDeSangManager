@@ -216,6 +216,29 @@ public class TeamPlayer
     /// </summary>
     public int? RecrueGratuiteMatchId { get; set; }
 
+    /// <summary>
+    /// Match dont l'APRÈS-MATCH a embauché ce joueur (payant ou offert). C'est
+    /// ce qui permet de défaire l'embauche quand un commissaire rouvre cet
+    /// après-match ou corrige la feuille. Null = recruté ailleurs (création,
+    /// fiche d'équipe, saisie libre) ou avant l'ajout de la colonne : jamais
+    /// défait. <c>int?</c> sans FK : une FK reconstruirait la table sous SQLite.
+    /// </summary>
+    public int? RecruteApresMatchId { get; set; }
+
+    /// <summary>
+    /// Or RÉELLEMENT débité à l'embauche d'après-match (0 pour une recrue
+    /// offerte). Rendu tel quel si l'embauche est défaite : le prix du poste a
+    /// pu être corrigé en Admin entre-temps.
+    /// </summary>
+    public int? CoutRecrutementPaye { get; set; }
+
+    /// <summary>
+    /// Match dont l'APRÈS-MATCH a renvoyé ce joueur : rouvrir cet après-match
+    /// (ou corriger la feuille) le réintègre. Null = renvoi fait ailleurs ou
+    /// avant l'ajout de la colonne : jamais défait.
+    /// </summary>
+    public int? RenvoyeApresMatchId { get; set; }
+
     public DateTime RecruteLe { get; set; } = DateTime.UtcNow;
 
     public ICollection<TeamPlayerSkill> Competences { get; set; } = [];

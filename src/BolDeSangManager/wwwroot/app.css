@@ -1420,3 +1420,8 @@ td.cellule-edition { padding: 4px 8px 12px !important; border-bottom: none !impo
 /* Bandeau de correction (après-match) : liste des choix annulés à ressaisir. */
 .choix-annules { margin: 4px 0 0; padding-left: 20px; }
 .choix-annules li { margin-bottom: 2px; }
+
+/* Fiche de match, bloc commissaire « Après-match » : une ligne par équipe,
+   le nom prend la place restante et se coupe proprement sur téléphone. */
+.ligne-apres-match { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.ligne-apres-match .nom-equipe { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

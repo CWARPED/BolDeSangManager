@@ -539,8 +539,9 @@ public class MatchService(
                         ? "<br/><br/>Ligue en mode résurrection : le classement est mis à jour, "
                           + "votre équipe reste inchangée."
                         : "<br/><br/><b>Vos choix d'après-match ont été annulés</b> (améliorations, "
-                          + "recrutements) et l'XP dépensée vous a été rendue : vous devez refaire "
-                          + "votre après-match.")
+                          + "recrues, renvois) ; les PSP dépensés et l'or des recrues vous ont été "
+                          + "rendus. Les relances achetées restent acquises. Vous devez refaire "
+                          + "votre après-match : vos anciens choix y sont rappelés.")
                     + texteNotes,
                     lien, sansApresMatch ? "Voir le match" : "Refaire mon après-match");
             }
@@ -1131,17 +1132,17 @@ public class MatchService(
 
         // Recruter nouveaux joueurs
         foreach (var (positionId, nom, numero) in nouveauxJoueurs)
-            await teamService.RecruterJoueurAsync(teamId, positionId, nom, numero);
+            await teamService.RecruterJoueurAsync(teamId, positionId, nom, numero, apresMatchId: matchId);
 
         // Renvoyer (LRB : après les embauches, avant le staff et les relances).
-        teamService.AppliquerRenvois(renvoyes);
+        teamService.AppliquerRenvois(renvoyes, matchId);
 
         // Acheter relances : chemin unique, qui écrit le staff (VEA, fiche, PDF).
         await teamService.AcheterRelancesAsync(teamId, nouvellesRelances);
 
         // Marquer la validation
-        if (estDomicile) { feuille.ApresMatchDomicileValide = true; feuille.ChoixAnnulesDomicile = null; }
-        else { feuille.ApresMatchExterieurValide = true; feuille.ChoixAnnulesExterieur = null; }
+        if (estDomicile) { feuille.ApresMatchDomicileValide = true; feuille.ChoixAnnulesDomicile = null; feuille.ApresMatchRouvertDomicileLe = null; }
+        else { feuille.ApresMatchExterieurValide = true; feuille.ChoixAnnulesExterieur = null; feuille.ApresMatchRouvertExterieurLe = null; }
 
         // Auto-clôture quand les deux coaches ont validé
         if (feuille.ApresMatchDomicileValide && feuille.ApresMatchExterieurValide)
@@ -1284,63 +1285,23 @@ public class MatchService(
                 ext, feuille.VariationFansExterieurAppliquee ?? feuille.VariationFansExterieur);
         }
 
-        // Supprimer les Improvements liés à cette feuille et inverser la hausse de valeur
-        var oldImprovements = await db.PlayerImprovements
+        // Défaire l'après-match des DEUX coachs (améliorations, embauches,
+        // renvois) : même fonction que la réouverture d'un seul après-match.
+        // Les choix annulés sont mémorisés par équipe : le coach les retrouvera
+        // sur son écran d'après-match au lieu de devoir s'en souvenir.
+        var annulesDom = (await DefaireApresMatchEquipeAsync(matchId, feuille.Id, dom)).Choix;
+        var annulesExt = (await DefaireApresMatchEquipeAsync(matchId, feuille.Id, ext)).Choix;
+
+        // Restent les compétences gagnées EN match : pas un choix du coach,
+        // elles sont réappliquées depuis la feuille corrigée.
+        await db.SaveChangesAsync();
+        var gagneesEnMatch = await db.PlayerImprovements
             .Where(pi => pi.MatchSheetId == feuille.Id)
             .ToListAsync();
-
-        // Mémoire des choix annulés, par équipe : le coach les retrouvera sur
-        // son écran d'après-match au lieu de devoir s'en souvenir.
-        var annulesDom = new List<string>();
-        var annulesExt = new List<string>();
-
-        foreach (var imp in oldImprovements)
-        {
-            var j = await db.TeamPlayers.FindAsync(imp.TeamPlayerId);
-            if (j is null) continue;
-
-            // Une compétence gagnée EN match n'est pas un choix du coach : elle
-            // est réappliquée depuis la feuille corrigée.
-            if (imp.Type != ImprovementType.CompetenceGagneeEnMatch)
-                (j.TeamId == dom.Id ? annulesDom : annulesExt).Add(await DecrireChoixAnnuleAsync(j, imp));
-
-            // La valeur du joueur n'est plus stockée : elle se recalcule depuis
-            // le poste et les améliorations restantes (ValeurJoueurCalculator).
-            // Supprimer l'amélioration ci-dessous suffit donc à « inverser » la
-            // hausse — il n'y a plus de compteur à décrémenter.
-
-            // R4 : restituer l'XP dépensée pour cette amélioration, sinon elle
-            // serait perdue (l'XP gagnée du match est retirée par ailleurs).
-            j.PointsStarPlayer += imp.PspDepensee;
-            logger.LogInformation(
-                "PSP match id={MatchId} correction : {Nom} (id={JoueurId}) amélioration annulée, +{Rendus} rendus → stock {Stock}",
-                matchId, j.Nom, j.Id, imp.PspDepensee, j.PointsStarPlayer);
-
-            // Inverser le mod de stat éventuel
-            if (imp.StatAmelioree.HasValue)
-            {
-                switch (imp.StatAmelioree.Value)
-                {
-                    case AffectedStat.Mouvement: j.ModMouvement--; break;
-                    case AffectedStat.Force: j.ModForce--; break;
-                    case AffectedStat.Agilite: j.ModAgilite--; break;
-                    case AffectedStat.CapacitePasse: j.ModCapacitePasse--; break;
-                    case AffectedStat.Armure: j.ModArmure--; break;
-                }
-            }
-
-            // Supprimer la compétence acquise associée (si applicable)
-            if (imp.SkillId.HasValue)
-            {
-                var skillAcquise = await db.TeamPlayerSkills.FirstOrDefaultAsync(
-                    tps => tps.TeamPlayerId == imp.TeamPlayerId
-                        && tps.SkillId == imp.SkillId.Value
-                        && !tps.EstCompetenceDepart);
-                if (skillAcquise is not null)
-                    db.TeamPlayerSkills.Remove(skillAcquise);
-            }
-        }
-        db.PlayerImprovements.RemoveRange(oldImprovements);
+        foreach (var imp in gagneesEnMatch)
+            if (await db.TeamPlayers.FindAsync(imp.TeamPlayerId) is { } j)
+                await AnnulerAmeliorationAsync(matchId, j, imp);
+        db.PlayerImprovements.RemoveRange(gagneesEnMatch);
         await db.SaveChangesAsync();
 
         // Inverser les PSP gagnés — APRÈS avoir rendu la dépense ci-dessus (#25).
@@ -1423,6 +1384,8 @@ public class MatchService(
         // suite (sans après-match refait entre les deux) gardent la mémoire.
         if (annulesDom.Count > 0) feuille.ChoixAnnulesDomicile = string.Join("\n", annulesDom);
         if (annulesExt.Count > 0) feuille.ChoixAnnulesExterieur = string.Join("\n", annulesExt);
+        feuille.ApresMatchRouvertDomicileLe = null;
+        feuille.ApresMatchRouvertExterieurLe = null;
         feuille.ScoreAvantCorrectionDomicile  = ancienScoreDom;
         feuille.ScoreAvantCorrectionExterieur = ancienScoreExt;
 
@@ -1535,13 +1498,268 @@ public class MatchService(
             var v => Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture)
         }));
 
-    private async Task<string> DecrireChoixAnnuleAsync(TeamPlayer joueur, PlayerImprovement imp)
+    /// <summary>Ce qu'une réouverture ou une correction a défait pour une équipe.</summary>
+    /// <param name="Choix">Choix annulés, une ligne chacun, à rappeler au coach.</param>
+    /// <param name="Conserves">Recrues qu'on n'a PAS pu retirer (déjà alignées depuis), pour le commissaire.</param>
+    public record ApresMatchDefait(List<string> Choix, List<string> Conserves);
+
+    /// <summary>
+    /// Un commissaire fait refaire son après-match à UN coach, sans toucher à la
+    /// feuille ni à l'adversaire. Les choix de ce coach pour ce match sont
+    /// défaits (améliorations, embauches, renvois — voir
+    /// <see cref="DefaireApresMatchEquipeAsync"/>), mémorisés pour lui être
+    /// rappelés, et le match repasse en phase d'après-match s'il était terminé.
+    /// Le service vérifie lui-même l'appelant.
+    /// </summary>
+    public async Task<ApresMatchDefait> RouvrirApresMatchAsync(
+        int matchId, int teamId, string userId, IAuthorizationService auth)
+    {
+        var match = await db.Matches
+            .Include(m => m.EquipeDomicile)
+            .Include(m => m.EquipeExterieur)
+            .Include(m => m.Division)
+            .Include(m => m.Feuille)
+            .FirstOrDefaultAsync(m => m.Id == matchId)
+            ?? throw new InvalidOperationException("Match introuvable");
+
+        if (match.Division is null || string.IsNullOrEmpty(userId)
+            || !await auth.PeutGererLigueAsync(userId, match.Division.LeagueId))
+            throw new UnauthorizedAccessException("Seul un commissaire de la ligue peut rouvrir un après-match.");
+
+        var feuille = match.Feuille ?? throw new InvalidOperationException("Feuille introuvable");
+        if (feuille.SansEffetEquipe)
+            throw new InvalidOperationException("Match en mode résurrection : il n'a pas d'après-match.");
+        if (match.Statut is not (MatchStatus.ValidationCompetences or MatchStatus.Termine))
+            throw new InvalidOperationException("Ce match n'a pas d'après-match à rouvrir.");
+
+        bool estDomicile = match.EquipeDomicileId == teamId;
+        if (!estDomicile && match.EquipeExterieurId != teamId)
+            throw new InvalidOperationException("Cette équipe ne participe pas à ce match.");
+        if (!(estDomicile ? feuille.ApresMatchDomicileValide : feuille.ApresMatchExterieurValide))
+            throw new InvalidOperationException("Cet après-match n'est pas encore validé : rien à rouvrir.");
+
+        var equipe = estDomicile ? match.EquipeDomicile! : match.EquipeExterieur!;
+
+        ApresMatchDefait defait;
+        await using var tx = await db.Database.BeginTransactionAsync();
+        try
+        {
+            defait = await DefaireApresMatchEquipeAsync(matchId, feuille.Id, equipe);
+
+            // Une réouverture qui n'annule aucun choix ne vide pas la mémoire
+            // d'une correction précédente (même règle que la correction).
+            if (estDomicile)
+            {
+                feuille.ApresMatchDomicileValide = false;
+                feuille.ApresMatchRouvertDomicileLe = DateTime.UtcNow;
+                if (defait.Choix.Count > 0) feuille.ChoixAnnulesDomicile = string.Join("\n", defait.Choix);
+            }
+            else
+            {
+                feuille.ApresMatchExterieurValide = false;
+                feuille.ApresMatchRouvertExterieurLe = DateTime.UtcNow;
+                if (defait.Choix.Count > 0) feuille.ChoixAnnulesExterieur = string.Join("\n", defait.Choix);
+            }
+            match.Statut = MatchStatus.ValidationCompetences;
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            db.ChangeTracker.Clear();
+            throw;
+        }
+
+        logger.LogInformation(
+            "Après-match rouvert par commissaire id={UserId} : équipe id={TeamId}, match id={MatchId}, {Nb} choix annulé(s), {NbConserves} recrue(s) conservée(s)",
+            userId, teamId, matchId, defait.Choix.Count, defait.Conserves.Count);
+        await EnvoyerEmailReouvertureAsync(match, matchId, equipe);
+        await NotifierMatchAsync(matchId);
+        return defait;
+    }
+
+    /// <summary>
+    /// Mail DÉDIÉ au seul coach concerné : ni « Match confirmé » ni « Feuille
+    /// corrigée », qu'il croirait avoir déjà reçus.
+    /// </summary>
+    private async Task EnvoyerEmailReouvertureAsync(Match match, int matchId, Team equipe)
+    {
+        try
+        {
+            var urlBase = await settings.GetUrlExterneAsync();
+            if (string.IsNullOrEmpty(urlBase) || equipe.CoachId is null) return;
+            var email = await db.Users.Where(u => u.Id == equipe.CoachId).Select(u => u.Email).FirstOrDefaultAsync();
+            if (email is null) return;
+
+            var dom = match.EquipeDomicile?.Nom ?? "";
+            var ext = match.EquipeExterieur?.Nom ?? "";
+            await emailSender.EnvoyerNotificationMatchAsync(
+                email,
+                $"Après-match à refaire ({dom} vs {ext})",
+                "Votre après-match a été rouvert",
+                $"Un commissaire a rouvert l'après-match de <b>{System.Net.WebUtility.HtmlEncode(equipe.Nom)}</b> "
+                + $"pour le match <b>{dom}</b> contre <b>{ext}</b>. La feuille de match ne change pas."
+                + "<br/><br/><b>Vos choix d'après-match ont été annulés</b> (améliorations, recrues, renvois) ; "
+                + "les PSP dépensés et l'or des recrues vous ont été rendus. Les relances achetées restent "
+                + "acquises. Vos anciens choix sont rappelés sur l'écran.",
+                $"{urlBase}/matchs/{matchId}/apres-match", "Refaire mon après-match");
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Envoi du mail de réouverture impossible (match id={MatchId})", matchId);
+        }
+    }
+
+    /// <summary>
+    /// Défait les CHOIX d'après-match d'une équipe pour un match :
+    /// améliorations, embauches, renvois (trois familles sans stock commun,
+    /// l'ordre entre elles est indifférent). Chemin unique, partagé par la réouverture d'un après-match et par la
+    /// correction de feuille. N'enregistre pas : à l'appelant de le faire.
+    ///
+    /// — Renvoi : le joueur réintègre l'effectif (il reste en retraite
+    ///   temporaire s'il y était).
+    /// — Embauche (payante ou offerte) : le joueur est supprimé et l'or
+    ///   réellement payé est rendu. ⚠️ Une recrue qui a déjà une ligne de
+    ///   feuille, une blessure ou une amélioration d'un autre match fait partie
+    ///   de l'historique : elle est CONSERVÉE et signalée au commissaire.
+    /// — Amélioration : supprimée, PSP dépensés rendus.
+    ///
+    /// Ne sont PAS défaits : les relances achetées (aucune trace par match),
+    /// et tout ce qui date d'avant les colonnes de rattachement
+    /// (<c>RecruteApresMatchId</c>, <c>RenvoyeApresMatchId</c>).
+    /// Les compétences gagnées EN match ne sont pas des choix : intactes ici.
+    /// </summary>
+    internal async Task<ApresMatchDefait> DefaireApresMatchEquipeAsync(int matchId, int feuilleId, Team equipe)
+    {
+        var choix = new List<string>();
+        var conserves = new List<string>();
+
+        // 1. Améliorations choisies (décrites d'abord, la liste du coach
+        //    commence par elles ; l'ordre d'écriture en base est indifférent,
+        //    ces trois familles ne partagent aucun stock).
+        var ameliorations = await db.PlayerImprovements
+            .Where(pi => pi.MatchSheetId == feuilleId
+                      && pi.Type != ImprovementType.CompetenceGagneeEnMatch
+                      && pi.TeamPlayer.TeamId == equipe.Id)
+            .OrderBy(pi => pi.Id)
+            .ToListAsync();
+        foreach (var imp in ameliorations)
+        {
+            var j = await db.TeamPlayers.FindAsync(imp.TeamPlayerId);
+            if (j is null) continue;
+            choix.Add(await DecrireChoixAnnuleAsync(j, imp));
+            await AnnulerAmeliorationAsync(matchId, j, imp);
+        }
+        db.PlayerImprovements.RemoveRange(ameliorations);
+        var idsAnnulees = ameliorations.Select(a => a.Id).ToList();
+
+        // 2. Embauches de cet après-match. RecrueGratuiteMatchId couvre les
+        //    recrues offertes d'avant la colonne RecruteApresMatchId.
+        var recrues = await db.TeamPlayers
+            .Where(j => j.TeamId == equipe.Id
+                     && (j.RecruteApresMatchId == matchId || j.RecrueGratuiteMatchId == matchId))
+            .OrderBy(j => j.Numero)
+            .ToListAsync();
+        foreach (var j in recrues)
+        {
+            var qui = await DecrireJoueurAsync(j);
+            var aUnHistorique =
+                await db.MatchPlayerRecords.AnyAsync(r => r.TeamPlayerId == j.Id)
+                || await db.PlayerInjuries.AnyAsync(b => b.TeamPlayerId == j.Id)
+                || await db.PlayerImprovements.AnyAsync(pi => pi.TeamPlayerId == j.Id && !idsAnnulees.Contains(pi.Id));
+            if (aUnHistorique)
+            {
+                conserves.Add(qui);
+                logger.LogInformation(
+                    "Après-match défait (match id={MatchId}) : recrue {Nom} (id={JoueurId}) conservée, elle a déjà un historique",
+                    matchId, j.Nom, j.Id);
+                continue;
+            }
+
+            var rendu = j.CoutRecrutementPaye ?? 0;
+            equipe.Tresorerie += rendu;
+            choix.Add(rendu > 0
+                ? $"Recrue : {qui} — {rendu.ToString("N0", CultureFr)} po rendus"
+                : $"Recrue offerte : {qui}");
+            db.TeamPlayerSkills.RemoveRange(await db.TeamPlayerSkills.Where(c => c.TeamPlayerId == j.Id).ToListAsync());
+            db.TeamPlayers.Remove(j);
+            logger.LogInformation(
+                "Après-match défait (match id={MatchId}) : recrue {Nom} (id={JoueurId}) retirée, {Rendu} po rendus à l'équipe id={TeamId}",
+                matchId, j.Nom, j.Id, rendu, equipe.Id);
+        }
+
+        // 3. Renvois de cet après-match.
+        var renvoyes = await db.TeamPlayers
+            .Where(j => j.TeamId == equipe.Id && j.RenvoyeApresMatchId == matchId)
+            .OrderBy(j => j.Numero)
+            .ToListAsync();
+        foreach (var j in renvoyes)
+        {
+            // Il pouvait être en retraite temporaire AVANT son renvoi : il y reste.
+            j.EstRetraite = await db.PlayerInjuries
+                .AnyAsync(b => b.TeamPlayerId == j.Id && b.Type == InjuryType.RetraiteTemporaire);
+            j.RenvoyeLe = null;
+            j.RenvoyeApresMatchId = null;
+            choix.Add($"Renvoi : {await DecrireJoueurAsync(j)}");
+            logger.LogInformation(
+                "Après-match défait (match id={MatchId}) : renvoi de {Nom} (id={JoueurId}) annulé",
+                matchId, j.Nom, j.Id);
+        }
+
+        return new ApresMatchDefait(choix, conserves);
+    }
+
+    static readonly System.Globalization.CultureInfo CultureFr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+
+    /// <summary>
+    /// Inverse UNE amélioration sur son joueur : PSP dépensés rendus, bonus de
+    /// caractéristique retiré, compétence acquise supprimée. La ligne
+    /// <see cref="PlayerImprovement"/> elle-même est supprimée par l'appelant.
+    /// La valeur du joueur n'est pas stockée (ValeurJoueurCalculator) : rien
+    /// d'autre à décrémenter.
+    /// </summary>
+    private async Task AnnulerAmeliorationAsync(int matchId, TeamPlayer j, PlayerImprovement imp)
+    {
+        // R4 : sans cette restitution la dépense serait perdue.
+        j.PointsStarPlayer += imp.PspDepensee;
+        if (imp.PspDepensee != 0)
+            logger.LogInformation(
+                "PSP match id={MatchId} : {Nom} (id={JoueurId}) amélioration annulée, +{Rendus} rendus → stock {Stock}",
+                matchId, j.Nom, j.Id, imp.PspDepensee, j.PointsStarPlayer);
+
+        switch (imp.StatAmelioree)
+        {
+            case AffectedStat.Mouvement: j.ModMouvement--; break;
+            case AffectedStat.Force: j.ModForce--; break;
+            case AffectedStat.Agilite: j.ModAgilite--; break;
+            case AffectedStat.CapacitePasse: j.ModCapacitePasse--; break;
+            case AffectedStat.Armure: j.ModArmure--; break;
+        }
+
+        if (imp.SkillId.HasValue)
+        {
+            var skillAcquise = await db.TeamPlayerSkills.FirstOrDefaultAsync(
+                tps => tps.TeamPlayerId == imp.TeamPlayerId
+                    && tps.SkillId == imp.SkillId.Value
+                    && !tps.EstCompetenceDepart);
+            if (skillAcquise is not null)
+                db.TeamPlayerSkills.Remove(skillAcquise);
+        }
+    }
+
+    private async Task<string> DecrireJoueurAsync(TeamPlayer joueur)
     {
         var poste = await db.PlayerPositions.Where(p => p.Id == joueur.PlayerPositionId)
             .Select(p => p.Nom).FirstOrDefaultAsync() ?? "";
-        var qui = joueur.Nom == $"#{joueur.Numero}"
+        return joueur.Nom == $"#{joueur.Numero}"
             ? $"#{joueur.Numero} {poste}".Trim()
-            : $"#{joueur.Numero} {joueur.Nom} ({poste})";
+            : $"#{joueur.Numero} {joueur.Nom.Trim()} ({poste})";
+    }
+
+    private async Task<string> DecrireChoixAnnuleAsync(TeamPlayer joueur, PlayerImprovement imp)
+    {
+        var qui = await DecrireJoueurAsync(joueur);
 
         string quoi;
         if (imp.SkillId is int skillId)

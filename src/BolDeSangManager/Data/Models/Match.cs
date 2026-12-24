@@ -118,6 +118,15 @@ public class MatchSheet
     public string? ChoixAnnulesExterieur { get; set; }
 
     /// <summary>
+    /// Date UTC à laquelle un commissaire a ROUVERT l'après-match de cette
+    /// équipe seule (sans toucher à la feuille ni à l'adversaire). Alimente le
+    /// bandeau de l'écran d'après-match ; remis à null quand le coach revalide
+    /// ou quand la feuille est corrigée (le bandeau de correction prend le relais).
+    /// </summary>
+    public DateTime? ApresMatchRouvertDomicileLe { get; set; }
+    public DateTime? ApresMatchRouvertExterieurLe { get; set; }
+
+    /// <summary>
     /// Pseudo du commissaire ayant confirmé la feuille À LA PLACE du coach
     /// adverse (débloquage d'un match qui traîne). Null = confirmation normale
     /// par l'adversaire, ou feuille pas encore confirmée.

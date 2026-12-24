@@ -9,6 +9,7 @@
 @inject NavigationManager Nav
 @inject LeagueNotificationService Notifications
 @inject HaineService HaineService
+@inject IDialogService DialogService
 @implements IDisposable
 
 <PageTitle>Résultat du match — BolDeSang Manager</PageTitle>
@@ -102,6 +103,35 @@ else
             </MudItem>
         </MudGrid>
     </MudPaper>
+
+    @* Commissaire : faire refaire son après-match à UN coach, sans corriger la
+       feuille. Visible seulement quand il y a un après-match (pas en mode
+       résurrection) ; le bouton n'existe que pour un après-match validé. *@
+    @if (_estCommissaire && !_modeEdition && PeutAvoirApresMatch())
+    {
+        <MudPaper Elevation="1" Class="pa-3 mb-4 apres-match-commissaire">
+            <MudText Typo="Typo.subtitle2" Color="Color.Secondary" Class="mb-1">Après-match</MudText>
+            @foreach (var (equipe, valide) in EtatApresMatchs())
+            {
+                <div class="ligne-apres-match">
+                    <span class="nom-equipe"><b>@equipe.Nom</b></span>
+                    @if (valide)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Text">Validé</MudChip>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning"
+                                   StartIcon="@Icons.Material.Filled.Replay" Disabled="_saving"
+                                   OnClick="@(() => RouvrirApresMatch(equipe))">
+                            Rouvrir
+                        </MudButton>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Text">À faire</MudChip>
+                    }
+                </div>
+            }
+        </MudPaper>
+    }
 
     @if (_match.Feuille is null)
     {
@@ -240,8 +270,8 @@ else
                       Variant="Variant.Outlined" Class="mb-4" />
 
         <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
-            Changer le score, les gains, les fans ou une ligne de joueur <b>annule l'après-match des deux coachs</b>.
-            Le nombre de tours et la note seuls ne l'annulent pas.
+            Changer le score, les gains, les fans ou une ligne de joueur <b>annule l'après-match des deux coachs</b>
+            (améliorations, recrues, renvois). Le nombre de tours et la note seuls ne l'annulent pas.
         </MudAlert>
 
         <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2">
@@ -563,6 +593,44 @@ else
     }
 
     public void Dispose() => Notifications.MatchModifie -= SurMatchModifieAsync;
+
+    /// <summary>Un après-match existe : feuille confirmée, hors mode résurrection.</summary>
+    bool PeutAvoirApresMatch() =>
+        _match is { Feuille: { SansEffetEquipe: false }, Statut: MatchStatus.ValidationCompetences or MatchStatus.Termine };
+
+    IEnumerable<(Team Equipe, bool Valide)> EtatApresMatchs()
+    {
+        if (_match?.Feuille is not { } f) yield break;
+        if (_match.EquipeDomicile is { } dom) yield return (dom, f.ApresMatchDomicileValide);
+        if (_match.EquipeExterieur is { } ext) yield return (ext, f.ApresMatchExterieurValide);
+    }
+
+    async Task RouvrirApresMatch(Team equipe)
+    {
+        var ok = await DialogService.ShowMessageBox(
+            $"Rouvrir l'après-match de {equipe.Nom} ?",
+            (MarkupString)("Ses améliorations, recrues et renvois de ce match sont annulés ; PSP et or lui sont rendus. "
+                + "Son coach est prévenu et retrouve la liste de ses choix.<br/><br/>"
+                + "La feuille et l'autre équipe ne changent pas."),
+            "Rouvrir", cancelText: "Annuler");
+        if (ok != true) return;
+
+        _saving = true;
+        try
+        {
+            var defait = await MatchService.RouvrirApresMatchAsync(Id, equipe.Id, _userId, Auth);
+            _match = await MatchService.GetMatchFraisAsync(Id);
+            Snackbar.Add($"Après-match de {equipe.Nom} rouvert : {defait.Choix.Count} choix annulé(s).", Severity.Success);
+            if (defait.Conserves.Count > 0)
+                Snackbar.Add("Recrue(s) conservée(s), déjà alignée(s) depuis : " + string.Join(", ", defait.Conserves),
+                    Severity.Warning, o => o.RequireInteraction = true);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur : {ex.Message}", Severity.Error);
+        }
+        finally { _saving = false; }
+    }
 
     async Task ToggleEdition()
     {
