@@ -687,6 +687,12 @@ namespace BolDeSangManager.Migrations
                     b.Property<DateTime?>("CorrigeeLe")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("CoutRelancesDomicile")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CoutRelancesExterieur")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("EliminationsDomicile")
                         .HasColumnType("INTEGER");
 
@@ -716,6 +722,12 @@ namespace BolDeSangManager.Migrations
                     b.Property<string>("NotesCommissaire")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("RelancesAcheteesDomicile")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("RelancesAcheteesExterieur")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("SaisiLe")
                         .HasColumnType("TEXT");

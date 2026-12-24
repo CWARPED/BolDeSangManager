@@ -127,6 +127,18 @@ public class MatchSheet
     public DateTime? ApresMatchRouvertExterieurLe { get; set; }
 
     /// <summary>
+    /// Relances achetées à l'après-match de CE match, par équipe, et l'or
+    /// réellement payé (le prix en cours de saison est doublé, et réglable par
+    /// ligue). Sans cette trace l'achat ne pouvait pas être défait par une
+    /// réouverture d'après-match ou une correction de feuille. 0 = aucun achat,
+    /// ou achat antérieur à la colonne. Remis à 0 quand l'achat est défait.
+    /// </summary>
+    public int RelancesAcheteesDomicile { get; set; }
+    public int RelancesAcheteesExterieur { get; set; }
+    public int CoutRelancesDomicile { get; set; }
+    public int CoutRelancesExterieur { get; set; }
+
+    /// <summary>
     /// Pseudo du commissaire ayant confirmé la feuille À LA PLACE du coach
     /// adverse (débloquage d'un match qui traîne). Null = confirmation normale
     /// par l'adversaire, ou feuille pas encore confirmée.

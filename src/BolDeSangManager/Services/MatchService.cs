@@ -539,8 +539,8 @@ public class MatchService(
                         ? "<br/><br/>Ligue en mode résurrection : le classement est mis à jour, "
                           + "votre équipe reste inchangée."
                         : "<br/><br/><b>Vos choix d'après-match ont été annulés</b> (améliorations, "
-                          + "recrues, renvois) ; les PSP dépensés et l'or des recrues vous ont été "
-                          + "rendus. Les relances achetées restent acquises. Vous devez refaire "
+                          + "recrues, renvois, relances) ; les PSP et l'or dépensés vous ont été "
+                          + "rendus. Vous devez refaire "
                           + "votre après-match : vos anciens choix y sont rappelés.")
                     + texteNotes,
                     lien, sansApresMatch ? "Voir le match" : "Refaire mon après-match");
@@ -1138,7 +1138,13 @@ public class MatchService(
         teamService.AppliquerRenvois(renvoyes, matchId);
 
         // Acheter relances : chemin unique, qui écrit le staff (VEA, fiche, PDF).
-        await teamService.AcheterRelancesAsync(teamId, nouvellesRelances);
+        var coutRelances = await teamService.AcheterRelancesAsync(teamId, nouvellesRelances);
+        // Rattaché au match : c'est ce qui permet de défaire l'achat.
+        if (coutRelances > 0 || nouvellesRelances > 0)
+        {
+            if (estDomicile) { feuille.RelancesAcheteesDomicile = nouvellesRelances; feuille.CoutRelancesDomicile = coutRelances; }
+            else { feuille.RelancesAcheteesExterieur = nouvellesRelances; feuille.CoutRelancesExterieur = coutRelances; }
+        }
 
         // Marquer la validation
         if (estDomicile) { feuille.ApresMatchDomicileValide = true; feuille.ChoixAnnulesDomicile = null; feuille.ApresMatchRouvertDomicileLe = null; }
@@ -1600,9 +1606,9 @@ public class MatchService(
                 "Votre après-match a été rouvert",
                 $"Un commissaire a rouvert l'après-match de <b>{System.Net.WebUtility.HtmlEncode(equipe.Nom)}</b> "
                 + $"pour le match <b>{dom}</b> contre <b>{ext}</b>. La feuille de match ne change pas."
-                + "<br/><br/><b>Vos choix d'après-match ont été annulés</b> (améliorations, recrues, renvois) ; "
-                + "les PSP dépensés et l'or des recrues vous ont été rendus. Les relances achetées restent "
-                + "acquises. Vos anciens choix sont rappelés sur l'écran.",
+                + "<br/><br/><b>Vos choix d'après-match ont été annulés</b> (améliorations, recrues, renvois, "
+                + "relances) ; les PSP et l'or dépensés vous ont été rendus. Vos anciens choix sont "
+                + "rappelés sur l'écran.",
                 $"{urlBase}/matchs/{matchId}/apres-match", "Refaire mon après-match");
         }
         catch (Exception ex)
@@ -1613,7 +1619,8 @@ public class MatchService(
 
     /// <summary>
     /// Défait les CHOIX d'après-match d'une équipe pour un match :
-    /// améliorations, embauches, renvois (trois familles sans stock commun,
+    /// améliorations, embauches, renvois, relances achetées (familles sans
+    /// stock commun autre que la trésorerie, qui ne fait que remonter :
     /// l'ordre entre elles est indifférent). Chemin unique, partagé par la réouverture d'un après-match et par la
     /// correction de feuille. N'enregistre pas : à l'appelant de le faire.
     ///
@@ -1625,9 +1632,11 @@ public class MatchService(
     ///   de l'historique : elle est CONSERVÉE et signalée au commissaire.
     /// — Amélioration : supprimée, PSP dépensés rendus.
     ///
-    /// Ne sont PAS défaits : les relances achetées (aucune trace par match),
-    /// et tout ce qui date d'avant les colonnes de rattachement
-    /// (<c>RecruteApresMatchId</c>, <c>RenvoyeApresMatchId</c>).
+    /// — Relances achetées : retirées du staff, or payé rendu
+    ///   (<c>MatchSheet.RelancesAchetees*</c> / <c>CoutRelances*</c>).
+    ///
+    /// N'est PAS défait : ce qui date d'avant les colonnes de rattachement
+    /// (<c>RecruteApresMatchId</c>, <c>RenvoyeApresMatchId</c>, <c>RelancesAchetees*</c>).
     /// Les compétences gagnées EN match ne sont pas des choix : intactes ici.
     /// </summary>
     internal async Task<ApresMatchDefait> DefaireApresMatchEquipeAsync(int matchId, int feuilleId, Team equipe)
@@ -1705,6 +1714,28 @@ public class MatchService(
             logger.LogInformation(
                 "Après-match défait (match id={MatchId}) : renvoi de {Nom} (id={JoueurId}) annulé",
                 matchId, j.Nom, j.Id);
+        }
+
+        // 4. Relances achetées à cet après-match : retirées du staff, or payé rendu.
+        var feuille = await db.MatchSheets.FirstAsync(f => f.Id == feuilleId);
+        var estDomicile = await db.Matches.Where(m => m.Id == matchId)
+            .Select(m => m.EquipeDomicileId == equipe.Id).FirstAsync();
+        var achetees = estDomicile ? feuille.RelancesAcheteesDomicile : feuille.RelancesAcheteesExterieur;
+        if (achetees > 0)
+        {
+            var paye = estDomicile ? feuille.CoutRelancesDomicile : feuille.CoutRelancesExterieur;
+            var retirees = await TeamService.RetirerRelancesAsync(db, equipe, achetees);
+            // Staff réduit entre-temps par un commissaire : on ne rend que la
+            // part des relances effectivement retirées.
+            var rendu = retirees == achetees ? paye : paye / achetees * retirees;
+            equipe.Tresorerie += rendu;
+            if (retirees > 0)
+                choix.Add($"{(retirees > 1 ? "Relances" : "Relance")} : {retirees} — {rendu.ToString("N0", CultureFr)} po rendus");
+            if (estDomicile) { feuille.RelancesAcheteesDomicile = 0; feuille.CoutRelancesDomicile = 0; }
+            else { feuille.RelancesAcheteesExterieur = 0; feuille.CoutRelancesExterieur = 0; }
+            logger.LogInformation(
+                "Après-match défait (match id={MatchId}) : {Nb} relance(s) retirée(s) sur {Achetees}, {Rendu} po rendus à l'équipe id={TeamId}",
+                matchId, retirees, achetees, rendu, equipe.Id);
         }
 
         return new ApresMatchDefait(choix, conserves);

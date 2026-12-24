@@ -629,9 +629,10 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
         }
     }
 
-    public async Task AcheterRelancesAsync(int teamId, int nombre)
+    /// <returns>L'or débité (0 si rien acheté) : l'appelant peut le mémoriser pour le rendre.</returns>
+    public async Task<int> AcheterRelancesAsync(int teamId, int nombre)
     {
-        if (nombre <= 0) return;
+        if (nombre <= 0) return 0;
 
         var equipe = await db.Teams.Include(t => t.TeamType).Include(t => t.League)
             .FirstOrDefaultAsync(t => t.Id == teamId)
@@ -662,6 +663,29 @@ public class TeamService(ApplicationDbContext db, ILogger<TeamService> logger)
 
         logger.LogInformation("Relances : équipe id={TeamId} +{Nombre} → {Total} ({Cout} po)",
             teamId, nombre, actuelles + nombre, total);
+        return total;
+    }
+
+    /// <summary>
+    /// Inverse d'<see cref="AcheterRelancesAsync"/> : retire jusqu'à
+    /// <paramref name="nombre"/> relances du staff (source de vérité) et du
+    /// miroir historique. Ne touche pas à la trésorerie et n'enregistre pas :
+    /// l'appelant rend l'or qu'il a mémorisé. Statique : appelée par
+    /// MatchService, qui n'a pas de TeamService.
+    /// </summary>
+    /// <returns>Relances réellement retirées (moins que demandé si le staff a été réduit entre-temps).</returns>
+    public static async Task<int> RetirerRelancesAsync(ApplicationDbContext db, Team equipe, int nombre)
+    {
+        if (nombre <= 0) return 0;
+        var ligne = await db.TeamStaffs
+            .Where(s => s.TeamId == equipe.Id && s.LeagueStaffType.LeagueId == equipe.LeagueId
+                     && s.LeagueStaffType.Nom == StaffService.NomRelances)
+            .FirstOrDefaultAsync();
+        if (ligne is null) return 0;
+        var retirees = Math.Min(nombre, ligne.Quantite);
+        ligne.Quantite -= retirees;
+        equipe.NombreRelances = ligne.Quantite;        // colonne historique en miroir
+        return retirees;
     }
 
     /// <param name="apresMatchId">

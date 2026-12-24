@@ -271,7 +271,7 @@ else
 
         <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
             Changer le score, les gains, les fans ou une ligne de joueur <b>annule l'après-match des deux coachs</b>
-            (améliorations, recrues, renvois). Le nombre de tours et la note seuls ne l'annulent pas.
+            (améliorations, recrues, renvois, relances). Le nombre de tours et la note seuls ne l'annulent pas.
         </MudAlert>
 
         <MudStack Row="true" Justify="Justify.FlexEnd" Spacing="2">
@@ -609,7 +609,7 @@ else
     {
         var ok = await DialogService.ShowMessageBox(
             $"Rouvrir l'après-match de {equipe.Nom} ?",
-            (MarkupString)("Ses améliorations, recrues et renvois de ce match sont annulés ; PSP et or lui sont rendus. "
+            (MarkupString)("Ses améliorations, recrues, renvois et relances de ce match sont annulés ; PSP et or lui sont rendus. "
                 + "Son coach est prévenu et retrouve la liste de ses choix.<br/><br/>"
                 + "La feuille et l'autre équipe ne changent pas."),
             "Rouvrir", cancelText: "Annuler");

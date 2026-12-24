@@ -309,6 +309,87 @@ public class ReouvertureApresMatchTests : IDisposable
         Assert.Empty(await verif.PlayerImprovements.ToListAsync());
     }
 
+    private async Task<(int staff, int miroir, int tresorerie)> RelancesAsync(int teamId)
+    {
+        await using var db = _factory.CreateContext();
+        var t = (await Teams(db).GetEquipeAsync(teamId))!;
+        return (StaffService.QuantiteRelances(t), t.NombreRelances, t.Tresorerie);
+    }
+
+    /// <summary>Deux relances achetées à l'après-match (100 000 po pièce en cours de saison).</summary>
+    private async Task ValiderDomicileAvecRelancesAsync(Ctx c)
+    {
+        await using var db = _factory.CreateContext();
+        await Matchs(db).ValiderApresMatchCoachAsync(c.MatchId, c.DomId, [], [], 2, Teams(db));
+    }
+
+    [Fact]
+    public async Task Rouvrir_RendLesRelancesAchetees_EtLeurOr()
+    {
+        var c = await SetupAsync();
+        var (staffAvant, _, _) = await RelancesAsync(c.DomId);
+        await ValiderDomicileAvecRelancesAsync(c);
+        Assert.Equal((staffAvant + 2, staffAvant + 2, 300_000), await RelancesAsync(c.DomId));
+
+        var defait = await RouvrirAsync(c, c.DomId);
+
+        Assert.Equal((staffAvant, staffAvant, 500_000), await RelancesAsync(c.DomId));
+        Assert.Contains(defait.Choix, l => l.StartsWith("Relances : 2") && l.Contains("rendus"));
+        await using (var db = _factory.CreateContext())
+        {
+            var f = await db.MatchSheets.SingleAsync();
+            Assert.Equal(0, f.RelancesAcheteesDomicile);
+            Assert.Equal(0, f.CoutRelancesDomicile);
+        }
+
+        // Rouvrir une seconde fois après revalidation SANS achat ne rend rien de plus.
+        await using (var db = _factory.CreateContext())
+            await Matchs(db).ValiderApresMatchCoachAsync(c.MatchId, c.DomId, [], [], 0, Teams(db));
+        await RouvrirAsync(c, c.DomId);
+        Assert.Equal((staffAvant, staffAvant, 500_000), await RelancesAsync(c.DomId));
+    }
+
+    /// <summary>Le staff a été réduit entre-temps : on ne retire et ne rembourse que ce qui reste.</summary>
+    [Fact]
+    public async Task Rouvrir_RelancesDejaRetireesParAilleurs_RendLaPartRestante()
+    {
+        var c = await SetupAsync();
+        await ValiderDomicileAvecRelancesAsync(c);
+        await using (var db = _factory.CreateContext())
+        {
+            var ligne = await db.TeamStaffs.SingleAsync(s => s.TeamId == c.DomId && s.LeagueStaffType.Nom == StaffService.NomRelances);
+            ligne.Quantite = 1;
+            await db.SaveChangesAsync();
+        }
+
+        await RouvrirAsync(c, c.DomId);
+
+        var (staff, _, tresorerie) = await RelancesAsync(c.DomId);
+        Assert.Equal(0, staff);
+        Assert.Equal(400_000, tresorerie);                  // 300 000 + une seule relance rendue
+    }
+
+    [Fact]
+    public async Task CorrectionDeFeuille_RendAussiLesRelances()
+    {
+        var c = await SetupAsync();
+        var (staffAvant, _, _) = await RelancesAsync(c.DomId);
+        await ValiderDomicileAvecRelancesAsync(c);
+
+        await using (var db = _factory.CreateContext())
+        {
+            var f = await db.MatchSheets.AsNoTracking().Include(x => x.RecordsJoueurs).SingleAsync();
+            var lignes = f.RecordsJoueurs.ToList();
+            foreach (var l in lignes) { l.Id = 0; l.MatchSheetId = 0; l.MatchSheet = null!; }
+            var corrigee = new MatchSheet { TouchdownsDomicile = 3, TouchdownsExterieur = f.TouchdownsExterieur };
+            await Matchs(db).ModifierFeuilleAsync(c.MatchId, corrigee, lignes, CommissaireId);
+        }
+
+        Assert.Equal((staffAvant, staffAvant, 500_000), await RelancesAsync(c.DomId));
+        await using var verif = _factory.CreateContext();
+        Assert.Contains("Relances : 2", (await verif.MatchSheets.SingleAsync()).ChoixAnnulesDomicile);
+    }
+
     /// <summary>Recrue offerte (règle spéciale) d'avant la colonne RecruteApresMatchId : retirée aussi, sans or à rendre.</summary>
     [Fact]
     public async Task Rouvrir_RecrueOfferteHistorique_EstRetiree()
